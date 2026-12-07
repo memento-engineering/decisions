@@ -32,11 +32,35 @@ void main() {
     test('takes a required version and defaulted register paths', () {
       expect(
         inputs.keys,
-        unorderedEquals(['version', 'register', 'repo-root']),
+        unorderedEquals([
+          'version',
+          'register',
+          'repo-root',
+          'max-slug-length',
+        ]),
       );
       expect((inputs['version'] as YamlMap)['required'], isTrue);
       expect((inputs['register'] as YamlMap)['default'], 'docs/decisions');
       expect((inputs['repo-root'] as YamlMap)['default'], '.');
+      expect((inputs['max-slug-length'] as YamlMap)['required'], isFalse);
+      expect((inputs['max-slug-length'] as YamlMap)['default'], '');
+    });
+
+    test('passes --max-slug-length only when the input is set', () {
+      final env = (steps.single as YamlMap)['env'] as YamlMap;
+      expect(
+        env['DECISIONS_MAX_SLUG_LENGTH'],
+        r'${{ inputs.max-slug-length }}',
+      );
+      final guard = script.indexOf('if [ -n "\$DECISIONS_MAX_SLUG_LENGTH" ]');
+      final flag = script.indexOf(
+        'set -- "\$@" --max-slug-length "\$DECISIONS_MAX_SLUG_LENGTH"',
+      );
+      final run = script.indexOf('"\$dir/\$asset" "\$@"');
+
+      expect(guard, isNonNegative);
+      expect(flag, greaterThan(guard));
+      expect(run, greaterThan(flag));
     });
 
     test('is one composite bash step that uses no other action', () {

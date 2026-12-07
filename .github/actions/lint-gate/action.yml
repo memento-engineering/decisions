@@ -18,6 +18,12 @@ inputs:
     description: The repository root that resolves governed surfaces.
     required: false
     default: .
+  max-slug-length:
+    description: >-
+      The register's slug limit, for a register whose caller sets one other
+      than the format's default (80). Passed as --max-slug-length when set.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -28,6 +34,7 @@ runs:
         DECISIONS_VERSION: ${{ inputs.version }}
         DECISIONS_REGISTER: ${{ inputs.register }}
         DECISIONS_REPO_ROOT: ${{ inputs.repo-root }}
+        DECISIONS_MAX_SLUG_LENGTH: ${{ inputs.max-slug-length }}
       run: |
         set -euo pipefail
         case "$RUNNER_OS-$RUNNER_ARCH" in
@@ -49,4 +56,8 @@ runs:
         fi
         chmod 0755 "$dir/$asset"
         "$dir/$asset" --version
-        "$dir/$asset" lint --gate "$DECISIONS_REGISTER" --repo-root "$DECISIONS_REPO_ROOT"
+        set -- lint --gate "$DECISIONS_REGISTER" --repo-root "$DECISIONS_REPO_ROOT"
+        if [ -n "$DECISIONS_MAX_SLUG_LENGTH" ]; then
+          set -- "$@" --max-slug-length "$DECISIONS_MAX_SLUG_LENGTH"
+        fi
+        "$dir/$asset" "$@"

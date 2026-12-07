@@ -198,12 +198,14 @@ jobs:
           version: X.Y.Z
           # register: docs/decisions
           # repo-root: .
+          # max-slug-length: 160
 ```
 
 The action downloads the `decisions` binary for the runner (Linux x64, Linux arm64 or macOS
 arm64) from that release, verifies it against the release's `SHA256SUMS`, and runs
 `decisions lint --gate`. The rig adds no Dart toolchain and no script. To upgrade, move the
-action's tag and `version` together.
+action's tag and `version` together. A register whose slug limit is not the default 80 sets
+`max-slug-length`, which the action passes as `--max-slug-length`.
 
 **What `--gate` exempts:** only an unmatched surface written `roster:<path>`. Such a surface
 governs other repositories and resolves only where a station mounts the roster, so a single
