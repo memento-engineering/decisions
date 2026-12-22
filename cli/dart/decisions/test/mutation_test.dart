@@ -1717,11 +1717,13 @@ void main() {
       String? map, {
       Directory? register,
       List<String> obsoletes = const ['old-rule', 'amendment'],
+      List<String> updates = const [],
     }) => _writeEntry(
       register ?? alpha,
       day: 3,
       slug: 'restated',
       obsoletes: obsoletes,
+      updates: updates,
       body: outcome(
         '**D1 — one.** Text.\n\n**D2 — three.** Text.\n\n'
         '**D3 — four.** Text.${map == null ? '' : '\n\n$map'}',
@@ -1743,7 +1745,7 @@ void main() {
       ).run([
         verb,
         target,
-        '--by',
+        verb == 'vacate' ? '--successor' : '--by',
         by,
         '--register',
         alpha.path,
@@ -1941,6 +1943,33 @@ void main() {
       writeRestated(null);
       await expectRetired('old-rule');
       expect(target.readAsStringSync(), withMap);
+    });
+
+    test('a successor that also amends the target owes no row for its own '
+        'clauses', () async {
+      final target = writeTarget(updatedBy: const ['amendment', 'restated']);
+      writeAmendment();
+      writeRestated(mapOf(complete), updates: const ['old-rule']);
+
+      await expectRetired('old-rule');
+      expect(read(target).status, 'superseded by restated');
+    });
+
+    test('update and vacate do not check the clause map', () async {
+      final target = writeTarget(updatedBy: const []);
+      final incomplete = mapOf(const ['old-rule | D9 | kept | ']);
+      writeRestated(
+        incomplete,
+        obsoletes: const [],
+        updates: const ['old-rule'],
+      );
+      expect(await run('update', 'old-rule', 'restated'), 0, reason: '$error');
+      expect(read(target).cachedUpdatedBy, ['restated']);
+
+      writeTarget(updatedBy: const []);
+      writeRestated(incomplete, obsoletes: const []);
+      expect(await run('vacate', 'old-rule', 'restated'), 0, reason: '$error');
+      expect(read(target).status, 'deprecated');
     });
 
     test('a clause of an amendment may stay', () async {
