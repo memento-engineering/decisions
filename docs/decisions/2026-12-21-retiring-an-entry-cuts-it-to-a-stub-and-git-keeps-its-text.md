@@ -20,7 +20,8 @@ register:
     - "force-mutations-scope-cleanliness-to-touched-entries"
     - "decisions-lint-gate-is-the-vended-register-ci-check"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - decisions-obsolete-refuses-a-clause-map-that-misses-a-clause
   bead: "dec-r99"
   legacy-id: null
 ---

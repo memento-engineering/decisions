@@ -228,6 +228,7 @@ Original text: `git log -p -- <path>`
 ```
 
 `decisions obsolete` and `decisions vacate` write the stub in the same write as the force cache.
+`decisions obsolete` first checks the successor's [clause map](#the-clause-map), when it has one.
 `decisions prune` cuts entries retired earlier and changes no force: `decisions prune <slug>` cuts
 one, with `--successor <slug>` when it is vacated and never otherwise, and `decisions prune --all`
 cuts every superseded and rejected entry. It refuses an entry in force and leaves one already cut
@@ -245,6 +246,89 @@ nothing and names each one.
 
 A register with no tooling commits the entry, then writes the stub by hand from
 [`templates/retired.md`](templates/retired.md).
+
+## The clause map
+
+One new entry can restate an entry in force together with the amendments it has gathered, and then
+retire them. The retirement removes the text the restatement would be compared with, so a rule
+dropped by accident could no longer be found in the working tree. The restating entry therefore
+says what became of each clause it takes over.
+
+**A clause** is read from an entry's `## Decision Outcome` section:
+
+1. each line that opens with a bold `D<n>`, alone or as a list item (`**D1 — `, `**D1. `), is the
+   clause `D<n>`;
+2. with no such line, each top-level item of a numbered list is the clause `<n>`, by its written
+   number;
+3. with neither, the whole outcome is one clause, `outcome`.
+
+Lines inside fenced code blocks and nested list items are not clauses. A name that occurs twice in
+one entry is two clauses, and owes a row for each occurrence.
+
+**The map** is a level-two section `## Clause map` holding a table with four columns:
+
+```markdown
+## Clause map
+
+| source | clause | outcome | where or why |
+|---|---|---|---|
+| no-file-watching | D1 | carried | D1 |
+| no-file-watching | D2 | dropped | The watcher it limited was removed. |
+| the_grid#polling-is-allowed-in-tests | outcome | stays | |
+```
+
+- `source` is the entry that holds the clause. A slug names an entry of the register that holds the
+  map, as it does in that entry's own edges. An entry of any other register is written
+  `<repo>#<slug>`. The qualified form is also accepted for the map's own register, and both
+  spellings of a local entry are the same source.
+- `clause` is the clause's name in that entry.
+- `outcome` is `carried`, `dropped` or `stays`. A clause that `stays` goes on binding in its own
+  entry, which is not retired.
+- `where or why` holds, for `carried`, the one clause of the new entry that restates it; for
+  `dropped`, the reason. It may be empty only for `stays`.
+
+Cells are plain text, with no code span around a name, and a pipe inside a cell is written `\|`.
+
+**The check.** `decisions obsolete <target> --by <successor>` checks the map when the successor
+holds one. The checked set is the target and every entry in force that the target's `updated-by`
+names, the successor excepted. The verb refuses, exiting `1` and having written nothing, unless the
+map has exactly one row for every clause of every entry in that set. It names each problem:
+
+- a clause that is missing or repeated;
+- a clause that its source does not hold;
+- an outcome outside the three, or an empty last column on `carried` or `dropped`;
+- a `carried` row naming a clause the successor does not hold;
+- a clause of the target itself marked `stays`;
+- a source, in any row, that is neither a slug nor `<repo>#<slug>`;
+- a section that holds no table with the four columns;
+- an amendment that cannot be resolved, because the roster lacks its register or that register lacks
+  the entry: its clauses cannot be read, so the map cannot be shown to be complete.
+
+A row whose source is outside the checked set is ignored. One map serves several retirements, one
+target per run and in either order: once an entry is retired its text is a stub, and its rows were
+checked in the run that retired it. A successor with no `## Clause map` owes none and is not
+checked.
+
+**The skeleton.** `decisions clauses <slug>` prints that table with one row for each clause the
+check will ask for, the target's first, and the last two columns empty. `source` is always printed
+as `<repo>#<slug>`, so the rows can go into an entry of any register, and `--json` gives the same
+rows as data. When an amendment cannot be resolved it prints no rows, names the amendment on
+standard error and exits `1`, because a partial list would pass for a complete one.
+
+**When the map is written.** The map is body text, and
+[the body is immutable while the entry is in force](#edges--authored-versus-cached). The author
+fills the map in from `decisions clauses` before recording the entry. An entry not yet committed can
+be deleted and recorded again with a whole map. Once the entry is committed, a refused map is not
+edited:
+
+- An amendment that landed after the entry was recorded is retired first, by a new entry that
+  obsoletes it and updates the restating entry. It is then outside the checked set.
+- A map that is wrong about any other clause leaves the retirement refused, and the owner rules on
+  it at a docket.
+
+**The limit.** The check shows that the map is complete, not that a clause was restated faithfully:
+a second reader and the owner judge that. A register with no tooling writes the map by hand and
+compares it with the entries before it retires them.
 
 ## The docket
 
@@ -376,7 +460,7 @@ predecessor stay separate acts.
 The tier table names capabilities, not verbs. Verbs are tooling and change from release to release;
 the [README](README.md#tiers) and `decisions --help` list the current ones. The verbs this
 document defines (`decisions lint`, `index`, `search`, `new`, `obsolete`, `update`, `vacate`,
-`prune` and `resurface`) are bound by the sections that define them.
+`clauses`, `prune` and `resurface`) are bound by the sections that define them.
 
 Cross-repo union is a tier-2 property because it needs a live roster: a station enumerates its
 mounted substations at runtime. Backstage's ADR plugin is the only comparable thing in the
