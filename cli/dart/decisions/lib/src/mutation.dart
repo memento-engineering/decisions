@@ -206,14 +206,9 @@ final class DecisionMutationService implements DecisionMutator {
     _requireConcreteSuccessor(successor);
 
     return _refusing(() {
-      final originRegister = decisionOriginRegister(
-        p.absolute(p.normalize(registerPath)),
-      );
-      final graph = DecisionGraph(
-        readRegister(
-          registerPath,
-          maxSlugLength: _slugLimits.forRegister(originRegister),
-        ),
+      final (:originRegister, :graph) = readDecisionGraph(
+        registerPath,
+        slugLimits: _slugLimits,
       );
       final targetEntry = graph.entries[target];
       if (targetEntry == null) {
@@ -956,20 +951,7 @@ final class DecisionPruneService {
   }
 
   ({String originRegister, DecisionGraph graph}) _read(String registerPath) =>
-      _refusing(() {
-        final originRegister = decisionOriginRegister(
-          p.absolute(p.normalize(registerPath)),
-        );
-        return (
-          originRegister: originRegister,
-          graph: DecisionGraph(
-            readRegister(
-              registerPath,
-              maxSlugLength: _slugLimits.forRegister(originRegister),
-            ),
-          ),
-        );
-      });
+      _refusing(() => readDecisionGraph(registerPath, slugLimits: _slugLimits));
 
   String _cut(DecisionEntry entry, {String? successor}) => _refusing(
     () => _cutToStub(

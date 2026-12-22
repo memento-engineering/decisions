@@ -144,6 +144,12 @@ final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 final _registerDocumentPattern = RegExp(r'^[A-Z][A-Z0-9_-]*\.md$');
 
+/// Whether [value] has the shape of a decision slug: lowercase kebab-case.
+///
+/// The length is a register setting and is not tested here; see
+/// [defaultMaxSlugLength].
+bool isDecisionSlug(String value) => _slugPattern.hasMatch(value);
+
 /// Whether the file at [path] is a decision entry candidate of its register.
 ///
 /// A register directory holds entries and, beside them, register documents
@@ -266,7 +272,7 @@ DecisionEntry parseEntry(
     throw DecisionParseException(file, '`spec` must be at least 1');
   }
   final slug = _string(file, registerValue, 'slug');
-  if (slug.length > maxSlugLength || !_slugPattern.hasMatch(slug)) {
+  if (slug.length > maxSlugLength || !isDecisionSlug(slug)) {
     throw DecisionParseException(file, 'invalid `slug`');
   }
   final expectedName = '$date-$slug.md';

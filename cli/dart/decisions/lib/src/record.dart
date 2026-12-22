@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
+import 'markdown_lines.dart';
 import 'register_union.dart';
 import 'shell_word.dart';
 
@@ -211,21 +212,7 @@ final class DecisionRecordService implements DecisionRecorder {
     'Decision Outcome',
   ];
 
-  static final _slugPattern = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
   static final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
-  static final _fenceOpen = RegExp(r'^ {0,3}(`{3,}|~{3,})(.*)$');
-  static final _fenceClose = RegExp(r'^ {0,3}(`{3,}|~{3,})[ \t]*$');
-  static final _h1 = RegExp(r'^ {0,3}#(?:[ \t]|$)');
-  static final _h2 = RegExp(r'^ {0,3}##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$');
-  static final _atx = RegExp(r'^ {0,3}#{1,6}(?:[ \t]|$)');
-  static final _setextUnderline = RegExp(r'^ {0,3}(=+|-+)[ \t]*$');
-  static final _thematicBreak = RegExp(
-    r'^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$',
-  );
-  static final _containerStart = RegExp(
-    r'^ {0,3}(?:>|[-+*](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$))',
-  );
-  static final _indentedCode = RegExp(r'^(?: {4}|\t)');
   static final _datedFileName = RegExp(r'^\d{4}-\d{2}-\d{2}-(.+)\.md$');
   static final _frontMatter = RegExp(
     r'^---\r?\n(.*?)\r?\n---\r?\n',
@@ -389,7 +376,7 @@ final class DecisionRecordService implements DecisionRecorder {
   }
 
   static void _checkSlug(String slug, int maxSlugLength) {
-    if (slug.length > maxSlugLength || !_slugPattern.hasMatch(slug)) {
+    if (slug.length > maxSlugLength || !isDecisionSlug(slug)) {
       throw DecisionRecordException(
         'invalid slug "$slug"; use at most $maxSlugLength characters of '
         'lowercase kebab-case',
@@ -464,65 +451,16 @@ final class DecisionRecordService implements DecisionRecorder {
   );
 
   /// Returns [body] trimmed, or refuses a body without the required sections
-  /// or with an H1 of its own, ATX or setext.
-  ///
-  /// Headings follow CommonMark closely enough for this check: a fenced code
-  /// block closes only on a fence of its own character at least as long as
-  /// the opening one, and lines inside it are not headings; a setext
-  /// underline counts under a paragraph outside a list or block quote.
+  /// or with an H1 of its own, ATX or setext, by the heading rules of
+  /// [MarkdownLines].
   static String _checkBody(String body) {
     final trimmed = body.trim();
-    final sections = <String>{};
-    String? fence;
-    var paragraph = <String>[];
-    var inContainer = false;
-    for (final line in const LineSplitter().convert(trimmed)) {
-      if (fence != null) {
-        final close = _fenceClose.firstMatch(line)?.group(1);
-        if (close != null &&
-            close[0] == fence[0] &&
-            close.length >= fence.length) {
-          fence = null;
-        }
-        continue;
-      }
-      if (line.trim().isEmpty) {
-        paragraph = <String>[];
-        inContainer = false;
-        continue;
-      }
-      if (paragraph.isNotEmpty && !inContainer) {
-        if (_setextUnderline.firstMatch(line)?.group(1) case final underline?) {
-          if (underline.startsWith('=')) throw _h1Refusal;
-          sections.add(paragraph.map((text) => text.trim()).join(' '));
-          paragraph = <String>[];
-          continue;
-        }
-      }
-      if (_fenceOpen.firstMatch(line) case final open?
-          when !(open.group(1)!.startsWith('`') &&
-              open.group(2)!.contains('`'))) {
-        fence = open.group(1);
-        paragraph = <String>[];
-        continue;
-      }
-      if (_h1.hasMatch(line)) throw _h1Refusal;
-      if (_h2.firstMatch(line) case final match?) {
-        sections.add(match.group(1)!);
-      }
-      if (_atx.hasMatch(line) || _thematicBreak.hasMatch(line)) {
-        paragraph = <String>[];
-        continue;
-      }
-      if (_containerStart.hasMatch(line)) {
-        paragraph = <String>[];
-        inContainer = true;
-        continue;
-      }
-      if (inContainer) continue;
-      if (paragraph.isEmpty && _indentedCode.hasMatch(line)) continue;
-      paragraph.add(line);
-    }
+    final headings = MarkdownLines.scan(trimmed).headings;
+    if (headings.any((heading) => heading.level == 1)) throw _h1Refusal;
+    final sections = {
+      for (final heading in headings)
+        if (heading.level == 2) heading.title,
+    };
     final missing = requiredSections.where((name) => !sections.contains(name));
     if (missing.isNotEmpty) {
       throw DecisionRecordException(
