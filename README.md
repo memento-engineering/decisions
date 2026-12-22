@@ -19,7 +19,7 @@ by copying `templates/` and writing files.
 |---|---|
 | [`SPEC.md`](SPEC.md) | the format — front matter, force, edges, versioning, the docket |
 | `schema/` | JSON Schema for entry front matter and machine-readable output |
-| `templates/` | entry and rendered-view templates, and a starter `STYLE.md` |
+| `templates/` | entry, retired-stub (`retired.md`) and rendered-view templates, and a starter `STYLE.md` |
 | `skills/` | the judgement half — language-neutral markdown |
 | `rubrics/` | `decision-alignment`, the committee lens |
 | `docs/decisions/` | this repo's own register (self-hosted) |

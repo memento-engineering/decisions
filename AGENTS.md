@@ -27,7 +27,7 @@ preference.
 |---|---|
 | `SPEC.md` | the normative format — front matter, force, edges, versioning, the docket |
 | `schema/` | JSON Schema for entry front matter and the index/lint results |
-| `templates/` | entry + rendered-view templates (tier 0 adopts by copying these) |
+| `templates/` | entry, retired-stub (`retired.md`) + rendered-view templates (tier 0 adopts by copying these) |
 | `skills/` | **canonical** skill sources — `decide` (write path), `ratify` (docket) |
 | `rubrics/` | **canonical** rubric source — `decision-alignment`, the committee lens |
 | `docs/decisions/` | this repo's own register — self-hosted |
@@ -129,8 +129,10 @@ dart run lunar:lunar decisions lint docs/decisions --repo-root .
 - **A format change is itself an entry.** The register is self-hosted. Changing `SPEC.md`,
   the schema, or the templates means writing a `docs/decisions/` entry in the same change —
   and if it amends an accepted entry, an `updates:` edge rather than an edit to that entry's body.
-- **The body is immutable; the force block is a cache.** `status`, `obsoleted-by` and `updated-by`
-  are written by tooling from the graph. Never hand-write a cached back-edge.
+- **The body is immutable while the entry is in force; the force block is a cache.** `status`,
+  `obsoleted-by` and `updated-by` are written by tooling from the graph. Never hand-write a cached
+  back-edge. A retired entry is cut to its stub by `decisions obsolete`, `vacate` or `prune`, never
+  by hand in this repository.
 - **Omit a section rather than invent content for it.** No manufactured `## Considered Options`
   table. The body template is MADR's `bare-minimal`, deliberately.
 - **The format must degrade to grep.** Before adding anything the CLI must parse, ask whether a
