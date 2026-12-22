@@ -294,6 +294,42 @@ void main() {
       expect(target.readAsBytesSync(), orderedEquals(before));
     });
 
+    test('a successor in a register whose name a stub cannot hold refuses '
+        'without writing', () {
+      final target = _writeEntry(register, slug: 'x');
+      final before = target.readAsBytesSync();
+      final roster = FakeDecisionRoster([
+        DecisionRegisterSnapshot(
+          originRegister: 'MyRepo',
+          originPath: 'MyRepo/docs/decisions',
+          entries: [_foreignEntry(slug: 'y')],
+        ),
+      ]);
+
+      expect(
+        () =>
+            DecisionMutationService(
+              roster: roster,
+              committedText: const WorkingTreeText(),
+            ).vacate(
+              registerPath: register.path,
+              repoRoot: p.join(sandbox.path, 'alpha'),
+              target: 'x',
+              successor: 'MyRepo#y',
+            ),
+        throwsA(
+          isA<DecisionMutationException>().having(
+            (error) => error.message,
+            'message',
+            'successor "MyRepo#y" cannot be named in a stub; the register '
+                'name "MyRepo" may hold only lowercase letters, digits, ".", '
+                '"_" and "-"',
+          ),
+        ),
+      );
+      expect(target.readAsBytesSync(), orderedEquals(before));
+    });
+
     test('a qualified successor outside the roster refuses without '
         'writing', () {
       final target = _writeEntry(register, slug: 'x');

@@ -1345,6 +1345,20 @@ void main() {
         });
       }
 
+      test('$verb accepts line endings a checkout converted', () async {
+        prepare(verb);
+        initRepository(sandbox);
+        commitAll(sandbox);
+        target.writeAsStringSync(
+          target.readAsStringSync().replaceAll('\n', '\r\n'),
+        );
+
+        expect(await run(verb), 0, reason: error.toString());
+
+        expect(isRetiredStub(parseEntry(target.path)), isTrue);
+        _expectClean(linter, register);
+      });
+
       test('$verb accepts uncommitted front matter', () async {
         prepare(verb);
         initRepository(sandbox);

@@ -370,6 +370,36 @@ void main() {
       );
     });
 
+    test('names the file it cannot write, and a rerun finishes', () async {
+      final first = writeSuperseded();
+      final second = writeRejected();
+      commitAll(root);
+      final before = second.readAsBytesSync();
+      Process.runSync('chmod', ['a-w', second.path]);
+
+      expect(await prune(['--all']), 1);
+
+      expect(output.toString(), isEmpty);
+      expect(
+        error.toString(),
+        allOf(
+          startsWith('error: cannot write ${second.path}: '),
+          endsWith(
+            '; entries before it may be cut, and a rerun finishes the rest\n',
+          ),
+        ),
+      );
+      expect(isRetiredStub(parseEntry(first.path)), isTrue);
+      expect(second.readAsBytesSync(), orderedEquals(before));
+
+      Process.runSync('chmod', ['u+w', second.path]);
+      expect(await prune(['--all']), 0, reason: error.toString());
+
+      expect(output.toString(), 'prune rejected-rule: cut\n');
+      expect(isRetiredStub(parseEntry(second.path)), isTrue);
+      expect(lint(), isEmpty);
+    }, testOn: '!windows');
+
     test('names an entry with a finding beside one it cannot read', () async {
       writeSuperseded();
       write('odd-rule', day: 6, status: 'rejected', obsoletedBy: 'new-rule');
@@ -427,6 +457,18 @@ void main() {
         await expectRefused(args, 'the text of old-rule is not committed');
       });
 
+      test('$call accepts line endings a checkout converted', () async {
+        final target = writeSuperseded();
+        commitAll(root);
+        target.writeAsStringSync(
+          target.readAsStringSync().replaceAll('\n', '\r\n'),
+        );
+
+        expect(await prune(args), 0, reason: error.toString());
+
+        expect(isRetiredStub(parseEntry(target.path)), isTrue);
+      });
+
       test('$call accepts uncommitted front matter', () async {
         final target = writeSuperseded();
         target.writeAsStringSync(
@@ -452,7 +494,8 @@ void main() {
   });
 
   group('only findings on the entries it cuts refuse', () {
-    test('a chain of retired entries is cut from either end', () async {
+    /// `rule-a`, superseded by `rule-b`, itself superseded by `rule-c`.
+    ({File a, File b}) writeChain() {
       final a = write(
         'rule-a',
         day: 1,
@@ -468,6 +511,11 @@ void main() {
       );
       write('rule-c', day: 3, obsoletes: const ['rule-b']);
       commitAll(root);
+      return (a: a, b: b);
+    }
+
+    test('the oldest entry of a retired chain is cut first', () async {
+      final (:a, :b) = writeChain();
       final before = b.readAsBytesSync();
 
       expect(await prune(['rule-a']), 0, reason: error.toString());
@@ -476,6 +524,19 @@ void main() {
       expect(b.readAsBytesSync(), orderedEquals(before));
       expect(lint(), [
         ('2026-01-02-rule-b.md', DecisionLintRules.retiredBodyPresent),
+      ]);
+    });
+
+    test('the newest retired entry of a chain is cut first', () async {
+      final (:a, :b) = writeChain();
+      final before = a.readAsBytesSync();
+
+      expect(await prune(['rule-b']), 0, reason: error.toString());
+
+      expect(isRetiredStub(parseEntry(b.path)), isTrue);
+      expect(a.readAsBytesSync(), orderedEquals(before));
+      expect(lint(), [
+        ('2026-01-01-rule-a.md', DecisionLintRules.retiredBodyPresent),
       ]);
     });
 

@@ -471,9 +471,17 @@ String _cutToStub(
       ? status.substring(supersededStatusPrefix.length)
       : successor;
   if (named != null && !decisionReferencePattern.hasMatch(named)) {
+    // A register is named after its directory, which may hold characters a
+    // reference cannot. No other spelling of the successor helps then.
+    final separator = named.indexOf('#');
+    final register = separator < 0 ? null : named.substring(0, separator);
     throw DecisionMutationException(
-      'successor "$named" cannot be named in a stub; name it by its slug, '
-      'or as <repo>#<slug>',
+      register != null && !decisionReferencePattern.hasMatch('$register#x')
+          ? 'successor "$named" cannot be named in a stub; the register name '
+                '"$register" may hold only lowercase letters, digits, ".", '
+                '"_" and "-"'
+          : 'successor "$named" cannot be named in a stub; name it by its '
+                'slug, or as <repo>#<slug>',
     );
   }
   final source = File(entry.file).readAsStringSync();
