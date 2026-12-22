@@ -13,3 +13,6 @@ pubspec.lock
 # driven bead drops its critique/, discovery/, telemetry/ and pr-body.md here).
 # Never tracked — throwaway per-run working state, not source.
 .grid/
+
+# bd process lock; bd never deletes it
+*.gate.lock*
