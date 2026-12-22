@@ -21,7 +21,8 @@ register:
   updates:
     - "decisions-new-owns-the-write-mechanics"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - an-over-long-slug-is-reported-with-the-limit-that-refused-it
   bead: null
   legacy-id: null
 ---

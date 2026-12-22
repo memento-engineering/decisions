@@ -148,17 +148,21 @@ void main() {
       if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
     });
 
-    Matcher invalidSlug() => throwsA(
+    Matcher invalidSlug({required int limit}) => throwsA(
       isA<DecisionParseException>().having(
         (error) => error.message,
         'message',
-        'invalid `slug`',
+        'invalid `slug`: 120 characters, over the limit of $limit; '
+            '--max-slug-length <n> reads a register with longer slugs',
       ),
     );
 
-    test('parseEntry applies the limit it is given', () {
-      expect(() => parseEntry(longFile), invalidSlug());
-      expect(() => parseEntry(longFile, maxSlugLength: 119), invalidSlug());
+    test('parseEntry names the limit it is given', () {
+      expect(() => parseEntry(longFile), invalidSlug(limit: 80));
+      expect(
+        () => parseEntry(longFile, maxSlugLength: 119),
+        invalidSlug(limit: 119),
+      );
       expect(parseEntry(longFile, maxSlugLength: 120).slug, longSlug);
       expect(parseEntry(longFile, maxSlugLength: 160).slug, longSlug);
     });
@@ -198,7 +202,11 @@ void main() {
       );
       expect(union.findRegister('other_repo')!.graph.entries, isEmpty);
       expect(union.diagnostics, hasLength(1));
-      expect(union.diagnostics.single.message, 'invalid `slug`');
+      expect(
+        union.diagnostics.single.message,
+        'invalid `slug`: 120 characters, over the limit of 80; '
+        '--max-slug-length <n> reads a register with longer slugs',
+      );
       expect(union.diagnostics.single.file, contains('other_repo'));
     });
 
@@ -246,7 +254,8 @@ void main() {
         repoRoot: longRoot,
       );
       expect(dirty.diagnostics.map((d) => '${d.ruleId} ${d.message}'), [
-        'entry.schema invalid `slug`',
+        'entry.schema invalid `slug`: 120 characters, over the limit of 80; '
+            '--max-slug-length <n> reads a register with longer slugs',
       ]);
     });
 

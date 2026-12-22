@@ -142,6 +142,7 @@ const _registerKeys = <String>{
 };
 final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
+final _datedFileName = RegExp(r'^\d{4}-\d{2}-\d{2}-(.+)\.md$');
 final _registerDocumentPattern = RegExp(r'^[A-Z][A-Z0-9_-]*\.md$');
 
 /// Whether [value] has the shape of a decision slug: lowercase kebab-case.
@@ -165,6 +166,15 @@ bool isDecisionEntryFile(String path) {
   final name = p.basename(path);
   return name.endsWith('.md') && !_registerDocumentPattern.hasMatch(name);
 }
+
+/// The slug the file name of [path] carries, or null when its basename is not
+/// `<YYYY-MM-DD>-<slug>.md`.
+///
+/// It reads the name and not the file, so it also answers for a file that did
+/// not parse. It does not check that the returned part is a slug; see
+/// [isDecisionSlug].
+String? decisionFileSlug(String path) =>
+    _datedFileName.firstMatch(p.basename(path))?.group(1);
 
 /// Reads every entry in the register rooted at [directory].
 ///
@@ -207,8 +217,11 @@ List<DecisionEntry> readRegister(
 
 /// Parses one entry file.
 ///
-/// A slug longer than [maxSlugLength], the register's slug limit, or not
-/// lowercase kebab-case is refused as an invalid `slug`.
+/// Two slugs are refused as an invalid `slug`, with different messages. One
+/// that is not lowercase kebab-case is refused first, whatever its length. A
+/// kebab-case one longer than [maxSlugLength], the register's slug limit, is
+/// refused with its length, the limit that applied and the option that raises
+/// it.
 DecisionEntry parseEntry(
   String file, {
   int maxSlugLength = defaultMaxSlugLength,
@@ -272,8 +285,16 @@ DecisionEntry parseEntry(
     throw DecisionParseException(file, '`spec` must be at least 1');
   }
   final slug = _string(file, registerValue, 'slug');
-  if (slug.length > maxSlugLength || !isDecisionSlug(slug)) {
+  if (!isDecisionSlug(slug)) {
     throw DecisionParseException(file, 'invalid `slug`');
+  }
+  if (slug.length > maxSlugLength) {
+    throw DecisionParseException(
+      file,
+      'invalid `slug`: ${slug.length} characters, over the limit of '
+      '$maxSlugLength; --max-slug-length <n> reads a register with longer '
+      'slugs',
+    );
   }
   final expectedName = '$date-$slug.md';
   if (p.basename(file) != expectedName) {
