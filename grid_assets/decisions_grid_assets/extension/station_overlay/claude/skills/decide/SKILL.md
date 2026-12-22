@@ -49,7 +49,7 @@ Read every entry you consider for an edge, then pick one meaning:
 
 | Flag | Use |
 |---|---|
-| `--obsoletes` | The new entry replaces the named decision entirely. |
+| `--obsoletes` | The new entry replaces the named decision entirely. Its Context states what that decision ruled and why it is replaced, because the old text leaves the working tree. |
 | `--updates` | The new entry amends the named decision, which stays in force. |
 | neither | The prior entry was only cited, influenced the call, or is unchanged. |
 

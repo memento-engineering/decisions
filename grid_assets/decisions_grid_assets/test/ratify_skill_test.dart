@@ -327,6 +327,36 @@ void main() {
     );
   });
 
+  test('says retiring cuts the target and needs its text committed', () {
+    final prose = _skill.replaceAll(RegExp(r'\s+'), ' ');
+    final apply = prose.substring(
+      prose.indexOf('### 5. Apply'),
+      prose.indexOf('### 6. Record'),
+    );
+    expect(
+      apply,
+      contains(
+        '`obsolete` and `vacate` also cut the target: its title and body '
+        'become a stub that names the successor. Both refuse until the '
+        "target's text is committed at `HEAD`. Commit the entry, then rerun",
+      ),
+    );
+  });
+
+  test('an uncut retired entry fires no docket and is pruned', () {
+    final prose = _skill.replaceAll(RegExp(r'\s+'), ' ');
+    for (final clause in [
+      '| 1 | contradiction | lint diagnostics other than '
+          '`retired.body-present`, plus',
+      "That entry's force is already ruled",
+      'it fires no docket and takes no row: cut it with the `decisions prune`',
+      'A `retired.body-present` finding is settled the same way, with the '
+          '`decisions prune` command it names',
+    ]) {
+      expect(prose, contains(clause), reason: clause);
+    }
+  });
+
   test('the pack declares ratify as the operator-facing docket skill', () {
     final manifest =
         loadYaml(
