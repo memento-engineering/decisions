@@ -321,6 +321,64 @@ ${forms[index]}''');
     });
   });
 
+  group('the clause map', () {
+    test('SPEC.md states the section, the check and the verb', () {
+      final spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
+      // The example table holds a "## " line of its own, so the section ends
+      // at the heading that follows it and not at the next such line.
+      final start = spec.indexOf('\n## The clause map\n');
+      final end = spec.indexOf('\n## The docket\n');
+      expect(start, greaterThan(spec.indexOf('\n## Pruning\n')));
+      expect(end, greaterThan(start));
+      final section = _folded(spec.substring(start, end));
+
+      for (final clause in [
+        '| source | clause | outcome | where or why |',
+        '`outcome` is `carried`, `dropped` or `stays`',
+        'A slug names an entry of the register that holds the map',
+        'An entry of any other register is written `<repo>#<slug>`',
+        'both spellings of a local entry are the same source',
+        'The verb refuses, exiting `1` and having written nothing, unless the '
+            'map has exactly one row for every clause of every entry in that '
+            'set',
+        'A row whose source is outside the checked set is ignored',
+        'an amendment that cannot be resolved',
+        'A successor with no `## Clause map` owes none',
+        '`decisions clauses <slug>` prints that table',
+        'fills the map in from `decisions clauses` before recording the entry',
+        'Once the entry is committed, a refused map is not edited',
+        'not that a clause was restated faithfully',
+      ]) {
+        expect(section, contains(clause));
+      }
+      expect(
+        _folded(_section(spec, 'Pruning')),
+        contains('[clause map](#the-clause-map)'),
+      );
+    });
+
+    test('the register holds the ruling and its backlink', () {
+      const slug =
+          'decisions-obsolete-refuses-a-clause-map-that-misses-a-clause';
+      const amended =
+          'retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text';
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), '2026-12-22-$slug.md');
+      expect(ruling.status, 'accepted');
+      expect(ruling.decisionMakers, ['Nico Spencer', 'governor']);
+      expect(ruling.updates, [amended]);
+      expect(entries[amended]!.status, 'accepted');
+      expect(entries[amended]!.cachedUpdatedBy, contains(slug));
+    });
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema =
         jsonDecode(

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 
+import 'clause_map.dart';
 import 'committed_text.dart';
 import 'doctor_command.dart';
 import 'index_command.dart';
@@ -177,6 +178,12 @@ List<Command<int>> _verbs({
         output: resolvedOutput,
         error: resolvedError,
       ),
+    _ClausesCommand(
+      registerPaths: resolvedRegisterPaths,
+      slugLimits: slugLimits,
+      output: resolvedOutput,
+      error: resolvedError,
+    ),
     _PruneCommand(
       linter: linter,
       registerPaths: resolvedRegisterPaths,
@@ -309,7 +316,7 @@ enum _ForceVerb {
   String get description =>
       '$summary\n'
       '\n'
-      '$_cut'
+      '$_cut$_clauseMap'
       'Exits 0 when the target\'s cache is written, printing '
       '"$name <slug>: clean"\non stdout. Exits 1 when refused, having '
       'written nothing, with the reason on stderr;\na missing target or '
@@ -322,6 +329,16 @@ enum _ForceVerb {
           'successor, so its\ntext must be committed at HEAD first.\n'
           '\n',
     _ForceVerb.update => '',
+  };
+
+  /// What a retirement asks of a successor that restates its target.
+  String get _clauseMap => switch (this) {
+    _ForceVerb.obsolete =>
+      'A successor with a "## Clause map" must have a row for every clause of '
+          'the target\nand of its amendments in force, or the retirement is '
+          'refused.\n'
+          '\n',
+    _ForceVerb.update || _ForceVerb.vacate => '',
   };
 }
 
@@ -423,6 +440,88 @@ final class _MutationCommand extends Command<int> {
       _output.writeln('$name ${positional.single}: clean');
       return 0;
     } on DecisionMutationException catch (error) {
+      _error.writeln('error: ${error.message}');
+      return 1;
+    }
+  }
+}
+
+/// `decisions clauses`: prints the clause map an author fills in.
+final class _ClausesCommand extends Command<int> {
+  _ClausesCommand({
+    required RegisterPathResolver registerPaths,
+    required DecisionSlugLimits slugLimits,
+    required StringSink output,
+    required StringSink error,
+  }) : _registerPaths = registerPaths,
+       _slugLimits = slugLimits,
+       _output = output,
+       _error = error {
+    argParser
+      ..addOption(
+        'register',
+        defaultsTo: 'docs/decisions',
+        help: 'Decision register containing the entry.',
+      )
+      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp)
+      ..addFlag(
+        'json',
+        negatable: false,
+        help: 'Emit the schema-versioned JSON result.',
+      );
+    addMaxSlugLengthOption(argParser);
+  }
+
+  final RegisterPathResolver _registerPaths;
+  final DecisionSlugLimits _slugLimits;
+  final StringSink _output;
+  final StringSink _error;
+
+  @override
+  String get name => 'clauses';
+
+  @override
+  String get description =>
+      'Print the clause map to fill in before an entry is restated.\n'
+      '\n'
+      'Prints one table row for each clause of the entry, then of each entry '
+      'in force\nthat amends it, with the outcome and the last column empty. '
+      'Paste it under a\n"## Clause map" heading in the entry that restates '
+      'them.\n'
+      '\n'
+      'Exits 0 with the rows on stdout. Exits 1 with no rows and the reason '
+      'on stderr\nwhen the entry is unknown or not in force, or an amendment '
+      'cannot be read. A\nmissing slug is a usage error (exit 64).';
+
+  @override
+  String get invocation => '${commandInvocation(this)} clauses <slug>';
+
+  @override
+  void printUsage() => _output.writeln(usage);
+
+  @override
+  int run() {
+    final results = argResults!;
+    if (results.rest.length != 1) {
+      usageException('Expected exactly one entry slug.');
+    }
+    final slugLimits = resolveSlugLimits(this, _slugLimits);
+    try {
+      final clauses =
+          DecisionClauseService(
+            roster: _resolveRoster(results, _registerPaths, slugLimits),
+            slugLimits: slugLimits,
+          ).list(
+            registerPath: results.option('register')!,
+            target: results.rest.single,
+          );
+      _output.writeln(
+        results.flag('json')
+            ? jsonEncode(clauses.toJson())
+            : clauses.toMarkdown(),
+      );
+      return 0;
+    } on DecisionClauseException catch (error) {
       _error.writeln('error: ${error.message}');
       return 1;
     }

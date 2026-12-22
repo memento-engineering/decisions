@@ -384,4 +384,23 @@ void main() {
       expect(help, verb == 'update' ? isNot(cuts) : cuts);
     }
   });
+
+  test('obsolete --help names the clause map refusal', () async {
+    final output = StringBuffer();
+    final runner = DecisionsCommandRunner(
+      output: output,
+      error: StringBuffer(),
+    );
+    final refusal = stringContainsInOrder([
+      'A successor with a "## Clause map" must have a row for every clause',
+      'of the target and of its amendments in force',
+    ]);
+
+    for (final verb in ['obsolete', 'update', 'vacate']) {
+      output.clear();
+      expect(await runner.run([verb, '--help']), 0);
+      final help = output.toString().replaceAll('\n', ' ');
+      expect(help, verb == 'obsolete' ? refusal : isNot(refusal));
+    }
+  });
 }

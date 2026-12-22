@@ -58,6 +58,31 @@ final class DecisionSlugLimits {
   }
 }
 
+/// Reads the register at [registerPath] as its origin register and its graph,
+/// under the limit [slugLimits] gives it.
+///
+/// Every error stops the read: [DecisionRegisterUnionException] when no origin
+/// register can be inferred, [DecisionParseException] on the first malformed
+/// entry, [DecisionGraphException] when the entries form no graph, and
+/// [FileSystemException] when a file cannot be read.
+({String originRegister, DecisionGraph graph}) readDecisionGraph(
+  String registerPath, {
+  DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+}) {
+  final originRegister = decisionOriginRegister(
+    p.absolute(p.normalize(registerPath)),
+  );
+  return (
+    originRegister: originRegister,
+    graph: DecisionGraph(
+      readRegister(
+        registerPath,
+        maxSlugLength: slugLimits.forRegister(originRegister),
+      ),
+    ),
+  );
+}
+
 /// One parsed register inside a [DecisionRegisterUnion].
 final class DecisionRegisterSnapshot {
   /// Creates a snapshot over already-parsed [entries].

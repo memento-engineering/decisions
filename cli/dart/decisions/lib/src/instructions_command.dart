@@ -332,6 +332,7 @@ String? _whenToReach(String verb) => switch (verb) {
   'obsolete' ||
   'update' ||
   'vacate' => 'only to carry out a docket ruling; `guide ratify` says how',
+  'clauses' => 'list an entry\'s clauses before a new entry restates it',
   'prune' => 'cut an entry retired earlier to its stub; git keeps the text',
   'resurface' => 'after a move or rename, re-point surfaces at the new path',
   'render' => 'regenerate lineage views from the graph',

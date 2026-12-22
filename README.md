@@ -32,7 +32,7 @@ by copying `templates/` and writing files.
 | Tier | What you get | Needs |
 |---|---|---|
 | 0 — prose | format, templates, a greppable register, skills as plain markdown | nothing |
-| 1 — CLI | `decisions lint / index / search / new / update / obsolete / vacate / prune / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
+| 1 — CLI | `decisions lint / index / search / new / update / obsolete / vacate / clauses / prune / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
 | 2 — grid | overlay-installed skills, the committee lens, roster-wide cross-repo index and search, decision beads | a station |
 
 The [Gas City pack](#install-in-gas-city) is a way to deliver tier 1 to a Gas City rig's agents,
@@ -228,6 +228,11 @@ Original text: `git log -p -- docs/decisions/2026-08-30-no-file-watching.md`
 `decisions obsolete` and `decisions vacate` write the stub in the same write as the force change.
 Commit the entry first: they refuse to cut text that `HEAD` does not hold as it stands.
 
+An entry that restates another together with its amendments can carry a `## Clause map`: a table
+that says what became of each of their clauses. `decisions clauses <slug>` prints the table to fill
+in before you record the restating entry, and `decisions obsolete` refuses while any clause has no
+row. [The clause map](SPEC.md#the-clause-map) has the columns and the rules.
+
 `decisions lint` reports a retired entry that still has its text as `retired.body-present`. For
 entries retired before this rule, cut them with `prune`:
 
@@ -254,9 +259,9 @@ The format is settled at spec 1 and self-hosted in [`docs/decisions/`](docs/deci
 
 All three tiers are built. Tier 0 works today by copying `templates/`. Tier 1 is the Dart engine
 in [`cli/dart/decisions/`](cli/dart/decisions): `lint`, `index`, `search`, `new`, `update`,
-`obsolete`, `vacate`, `prune` and `resurface` work the register; `render` writes its lineage views;
-`prime`, `guide` and `skills` teach an agent to use it; `doctor` checks that the binary can work this
-register. Tier 2 is
+`obsolete`, `vacate`, `clauses`, `prune` and `resurface` work the register; `render` writes its
+lineage views; `prime`, `guide` and `skills` teach an agent to use it; `doctor` checks that the
+binary can work this register. Tier 2 is
 [`grid_assets/decisions_grid_assets/`](grid_assets/decisions_grid_assets), which installs the
 `decide` and `ratify` skills, vends the `decision-alignment` rubric, and composes a
 `<station> decisions` command over a live roster.
