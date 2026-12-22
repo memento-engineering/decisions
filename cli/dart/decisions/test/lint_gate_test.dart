@@ -7,6 +7,8 @@ import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/fixture_body.dart';
+
 /// A linter that returns one fixed result, so a test can hold any diagnostic.
 final class _FixedLinter implements DecisionLinter {
   _FixedLinter(this.result);
@@ -56,8 +58,10 @@ void _writeEntry(
   List<String> obsoletes = const [],
   String? obsoletedBy,
   List<String> updatedBy = const [],
+  String? body,
 }) {
-  File(p.join(register.path, file)).writeAsStringSync('''
+  File(p.join(register.path, file)).writeAsStringSync(
+    '''
 ---
 status: $status
 date: ${file.substring(0, 10)}
@@ -73,8 +77,8 @@ register:
   bead: null
   legacy-id: null
 ---
-# $slug
-''');
+${body ?? fixtureBody(status: status, path: 'docs/decisions/$file', authored: '# $slug\n')}''',
+  );
 }
 
 /// The parity reference: memento-engineering's `tool/lint_register.dart`
@@ -116,6 +120,7 @@ const _ruleIds = <String>[
   DecisionLintRules.forceObsoletedBy,
   DecisionLintRules.forceUpdatedBy,
   DecisionLintRules.forceStatus,
+  DecisionLintRules.retiredBodyPresent,
   DecisionLintRules.surfaceUnmatched,
   DecisionLintRules.specUnsupported,
 ];
@@ -246,8 +251,8 @@ void main() {
   });
 
   group('AC-3 every other class stays fatal', () {
-    test('DecisionLintRules declares 14 distinct rule ids', () {
-      expect(_ruleIds.toSet(), hasLength(14));
+    test('DecisionLintRules declares 15 distinct rule ids', () {
+      expect(_ruleIds.toSet(), hasLength(15));
     });
 
     for (final ruleId in _ruleIds) {
@@ -466,6 +471,29 @@ void main() {
         expect(run.err, isEmpty);
       },
     );
+
+    test('a retired entry that keeps its text fails the gate beside an '
+        'exempted roster surface', () async {
+      writeRosterRule();
+      _writeEntry(
+        register,
+        '2026-01-02-target.md',
+        slug: 'target',
+        status: 'rejected',
+        body: '# Target\n\nDo the thing.\n',
+      );
+
+      final run = await _standalone(gateArgs());
+
+      expect(run.code, 1);
+      expect(
+        run.out,
+        'docs/decisions/2026-01-02-target.md: [retired.body-present] the '
+        'retired entry still has its text; cut it with "decisions prune '
+        'target"\n',
+      );
+      expect(run.err, isEmpty);
+    });
 
     test(
       'an accepted, updated entry must still resolve its surfaces',

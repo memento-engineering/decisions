@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/committed_text.dart';
+import 'support/fixture_body.dart';
 
 void main() {
   late Directory sandbox;
@@ -1718,14 +1719,15 @@ File _writeEntry(
   List<String> updatedBy = const [],
   String surface = 'lib/**',
   List<String>? surfaces,
-  String body = 'A fixture decision body.',
+  String? body,
 }) {
   final date = '2026-01-${day.toString().padLeft(2, '0')}';
   final file = File(p.join(register.path, '$date-$slug.md'));
   final surfacesYaml = surfaces == null
       ? '["$surface"]'
       : surfaces.map((value) => '\n    - "$value"').join();
-  file.writeAsStringSync('''
+  file.writeAsStringSync(
+    '''
 ---
 status: $status
 date: $date
@@ -1742,10 +1744,8 @@ register:
   legacy-id: null
 ---
 
-# $slug
-
-$body
-''');
+${fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n\n${body ?? 'A fixture decision body.'}\n')}''',
+  );
   return file;
 }
 

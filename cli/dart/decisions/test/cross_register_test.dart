@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/committed_text.dart';
+import 'support/fixture_body.dart';
 
 /// A roster assembled in memory, with no register directory behind it.
 final class FakeDecisionRoster implements DecisionRoster {
@@ -482,7 +483,8 @@ File _writeEntry(
 }) {
   final date = '2026-02-${day.toString().padLeft(2, '0')}';
   final file = File(p.join(register.path, '$date-$slug.md'));
-  file.writeAsStringSync('''
+  file.writeAsStringSync(
+    '''
 ---
 status: $status
 date: $date
@@ -499,8 +501,8 @@ register:
   legacy-id: null
 ---
 
-# $slug
-''');
+${fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n')}''',
+  );
   return file;
 }
 
