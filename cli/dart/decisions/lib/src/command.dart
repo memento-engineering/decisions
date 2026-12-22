@@ -139,6 +139,7 @@ List<Command<int>> _verbs({
   return [
     IndexCommand(
       output: resolvedOutput,
+      error: resolvedError,
       registerPaths: resolvedRegisterPaths,
       slugLimits: slugLimits,
     ),
