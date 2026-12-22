@@ -16,6 +16,7 @@ register:
   obsoleted-by: null
   updated-by:
     - cross-register-force-edges
+    - retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text
   bead: null
   legacy-id: null
 ---

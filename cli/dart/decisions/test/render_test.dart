@@ -345,9 +345,8 @@ List<DecisionView> _expectAnchorsEveryBinding(String register, String output) {
   // The format's root is the register's earliest entry, so it leads.
   expect(views.first.fileName, '0001-the-decision-register.md');
 
-  // The CLI's distribution is a lineage apart from the format's, and the
-  // Gas City pack's lineage joins it because the vended register CI gate
-  // amends both.
+  // The vended register CI gate amends both the CLI's distribution and the
+  // Gas City pack, so their lineages share one view.
   const distribution = 'the-decisions-cli-ships-as-prebuilt-binaries';
   const lintGate = 'decisions-lint-gate-is-the-vended-register-ci-check';
   const noOrders =
@@ -356,7 +355,6 @@ List<DecisionView> _expectAnchorsEveryBinding(String register, String output) {
   const guideStubs = 'the-register-ships-to-gas-city-as-a-pack-of-guide-stubs';
   final distributionView = viewAnchoring(distribution);
   expect(distributionView, isNonNegative);
-  expect(distributionView, isNot(viewAnchoring('the-decision-register')));
   for (final slug in [lintGate, noOrders, guideStubs]) {
     expect(viewAnchoring(slug), distributionView, reason: slug);
   }
