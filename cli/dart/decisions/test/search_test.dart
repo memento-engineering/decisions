@@ -4,6 +4,8 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/fixture_body.dart';
+
 const _orgRegister =
     'test/fixtures/search_registers/memento-engineering/docs/decisions';
 const _sourceRegister =
@@ -100,7 +102,7 @@ void main() {
 
         DecisionSearchHit byStatus(DecisionSearchStatusFilter status) => service
             .search(
-              query: 'policy',
+              query: 'retired',
               registerPaths: <String>[register],
               filters: DecisionSearchFilters(
                 statuses: <DecisionSearchStatusFilter>[status],
@@ -245,7 +247,6 @@ void _writeFilterRegister(String register) {
     slug: 'old-rule',
     status: 'superseded by successor-rule',
     obsoletedBy: 'successor-rule',
-    body: '# Old policy',
   );
   _writeEntry(
     register,
@@ -264,14 +265,12 @@ void _writeFilterRegister(String register) {
     date: '2026-02-03',
     slug: 'vacated-rule',
     status: 'deprecated',
-    body: '# Vacated policy',
   );
   _writeEntry(
     register,
     date: '2026-02-04',
     slug: 'rejected-rule',
     status: 'rejected',
-    body: '# Rejected policy',
   );
 }
 
@@ -279,7 +278,7 @@ void _writeEntry(
   String register, {
   required String date,
   required String slug,
-  required String body,
+  String body = '',
   String status = 'accepted',
   List<String> decisionMakers = const <String>['fixture'],
   List<String> surfaces = const <String>['lib/**'],
@@ -291,7 +290,8 @@ void _writeEntry(
   String yamlList(List<String> values) =>
       '[${values.map((value) => '"$value"').join(', ')}]';
   final file = File(p.join(register, '$date-$slug.md'));
-  file.writeAsStringSync('''
+  file.writeAsStringSync(
+    '''
 ---
 status: $status
 date: $date
@@ -308,6 +308,6 @@ register:
   legacy-id: null
 ---
 
-$body
-''');
+${fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '$body\n')}''',
+  );
 }

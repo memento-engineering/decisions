@@ -4,6 +4,8 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/committed_text.dart';
+
 /// Register documents — `README.md`, the `STYLE.md` style guide — sit beside
 /// entries in a register directory and are never read as entries.
 void main() {
@@ -119,7 +121,7 @@ void main() {
       final readmeBefore = readme.readAsStringSync();
       final styleBefore = style.readAsStringSync();
 
-      const DecisionMutationService().obsolete(
+      const DecisionMutationService(committedText: WorkingTreeText()).obsolete(
         registerPath: register.path,
         repoRoot: sandbox.path,
         target: 'old-rule',
@@ -149,7 +151,10 @@ void main() {
       );
       final linter = _RecordingLinter();
 
-      DecisionMutationService(linter: linter).obsolete(
+      DecisionMutationService(
+        linter: linter,
+        committedText: const WorkingTreeText(),
+      ).obsolete(
         registerPath: register.path,
         repoRoot: sandbox.path,
         target: 'old-rule',

@@ -111,6 +111,24 @@ class DecisionParseException implements Exception {
   String toString() => 'DecisionParseException($file): $message';
 }
 
+/// A reference to a decision: a slug, or `<repo>#<slug>` for an entry in
+/// another register.
+///
+/// A superseded status and a retired entry's stub both name their successor
+/// in this form.
+final decisionReferencePattern = RegExp(
+  r'^(?:[a-z0-9_.-]+#)?[a-z0-9]+(?:-[a-z0-9]+)*$',
+);
+
+/// What a superseded entry's status says before its successor's reference.
+const supersededStatusPrefix = 'superseded by ';
+
+bool _isSupersededStatus(String status) =>
+    status.startsWith(supersededStatusPrefix) &&
+    decisionReferencePattern.hasMatch(
+      status.substring(supersededStatusPrefix.length),
+    );
+
 const _registerKeys = <String>{
   'spec',
   'slug',
@@ -124,9 +142,6 @@ const _registerKeys = <String>{
 };
 final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
-final _supersededStatusPattern = RegExp(
-  r'^superseded by (?:[a-z0-9_.-]+#)?[a-z0-9]+(?:-[a-z0-9]+)*$',
-);
 final _registerDocumentPattern = RegExp(r'^[A-Z][A-Z0-9_-]*\.md$');
 
 /// Whether the file at [path] is a decision entry candidate of its register.
@@ -238,7 +253,7 @@ DecisionEntry parseEntry(
       status != 'deprecated' &&
       status != 'rejected' &&
       status != 'proposed' &&
-      !_supersededStatusPattern.hasMatch(status)) {
+      !_isSupersededStatus(status)) {
     throw DecisionParseException(file, 'unsupported `status` value');
   }
   final date = _string(file, document, 'date');

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'entry.dart';
 import 'graph.dart';
 import 'register_union.dart';
+import 'retired_stub.dart';
 
 /// UI-drivable contract for decision-register linting.
 abstract interface class DecisionLinter {
@@ -31,6 +32,7 @@ abstract final class DecisionLintRules {
   static const forceObsoletedBy = 'force.obsoleted-by';
   static const forceUpdatedBy = 'force.updated-by';
   static const forceStatus = 'force.status';
+  static const retiredBodyPresent = 'retired.body-present';
   static const surfaceUnmatched = 'surface.unmatched';
   static const specUnsupported = 'spec.unsupported';
 }
@@ -89,15 +91,22 @@ bool isRosterWideSurfaceUnmatched(DecisionLintDiagnostic diagnostic) =>
     diagnostic.ruleId == DecisionLintRules.surfaceUnmatched &&
     diagnostic.message.startsWith('surface "roster:');
 
-/// Whether [entry]'s surfaces must resolve: whether it is in force.
+/// Whether [entry]'s status line says it is in force.
 ///
-/// Lint's `surface.unmatched` rule applies only to an entry in force. An entry
-/// whose status is `superseded by <slug>`, `deprecated` or `rejected` may name
-/// surfaces that match nothing; an accepted entry, one another entry updates
-/// included, must resolve them. Every lint caller (plain lint, `--gate`, and
-/// the candidate lint of the force verbs and `decisions new`) reaches this
-/// test through [DecisionLintService.lint].
-bool surfacesMustResolve(DecisionEntry entry) =>
+/// Only the status line is read, so a grep of the register gives the same
+/// answer. An entry whose status is `superseded by <slug>`, `deprecated` or
+/// `rejected` is out of force; every other entry, one that another entry only
+/// updates included, is in force.
+///
+/// Lint decides two things by it: the surfaces of an entry in force must
+/// resolve (`surface.unmatched`), and the body of an entry out of force must
+/// be its stub (`retired.body-present`). Every lint caller (plain lint,
+/// `--gate`, and the candidate lint of the verbs that write) reaches it
+/// through [DecisionLintService.lint].
+///
+/// [DecisionGraph.isBinding] derives force from the authored edges instead,
+/// and can differ while a force cache is stale.
+bool isInForce(DecisionEntry entry) =>
     !(entry.status == 'deprecated' ||
         entry.status == 'rejected' ||
         entry.status.startsWith('superseded by '));
@@ -233,7 +242,7 @@ final class DecisionLintService implements DecisionLinter {
             ),
           );
         }
-        if (surfacesMustResolve(entry)) {
+        if (isInForce(entry)) {
           for (final surface in entry.surfaces) {
             if (!surfaceMatches(surface, root)) {
               diagnostics.add(
@@ -246,6 +255,19 @@ final class DecisionLintService implements DecisionLinter {
               );
             }
           }
+        } else if (!isRetiredStub(entry)) {
+          final successor = entry.status == 'deprecated'
+              ? ' --successor <slug>'
+              : '';
+          diagnostics.add(
+            _diagnostic(
+              entry,
+              root,
+              DecisionLintRules.retiredBodyPresent,
+              'the retired entry still has its text; cut it with '
+              '"decisions prune ${entry.slug}$successor"',
+            ),
+          );
         }
       } on DecisionParseException catch (error) {
         graphIsSound = false;
@@ -480,7 +502,7 @@ final class DecisionLintService implements DecisionLinter {
   /// [repoRoot], or under an ancestor whose name is the pattern's first
   /// segment — the one test lint's `surface.unmatched` rule and
   /// `decisions resurface` both apply. The lint rule applies it only to an
-  /// entry in force ([surfacesMustResolve]).
+  /// entry in force ([isInForce]).
   static bool surfaceMatches(String pattern, String repoRoot) {
     for (final root in _surfaceRoots(pattern, repoRoot)) {
       try {

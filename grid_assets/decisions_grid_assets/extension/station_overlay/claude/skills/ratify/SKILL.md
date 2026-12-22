@@ -83,13 +83,17 @@ one.
 
 | # | signal | measure | fires at | source |
 |---|---|---|---|---|
-| 1 | contradiction | lint diagnostics, plus decisions the `decision-alignment` lens graded F for a structural contradiction | 1, immediately | `diagnostics[]`; the citation ledger |
+| 1 | contradiction | lint diagnostics other than `retired.body-present`, plus decisions the `decision-alignment` lens graded F for a structural contradiction | 1, immediately | `diagnostics[]`; the citation ledger |
 | 2 | pending force request | an authored `obsoletes` or `updates` edge whose target's force cache was never written | 1, immediately | `force.obsoleted-by`, `force.updated-by`, `force.status` |
 | 3 | citation pressure | citations of ONE decision by `decision-alignment` since the last docket | 5 | the citation ledger |
 | 4 | growth | entries dated after the last docket | 10 | `docket_new` |
 
 A docket fires when ANY row fires. It does NOT fire on the calendar, on bead
 closes, on landings, or on register size alone below the growth threshold.
+
+A `retired.body-present` diagnostic is not a contradiction. That entry's force
+is already ruled and only its text is left over, so it fires no docket and takes
+no row: cut it with the `decisions prune` command the diagnostic names.
 
 The citation ledger is the caller's input: the station's record of what
 `decision-alignment` cited and how it graded. Where the caller supplies none,
@@ -158,6 +162,9 @@ Honour what the force commands enforce, and never work around them:
   edge to the target; `update` requires the successor author an `updates` edge.
 * `vacate` requires a concrete successor slug. Never `none`: record a decision
   stating that no rule governs the surface and pass its slug.
+* `obsolete` and `vacate` also cut the target: its title and body become a stub
+  that names the successor. Both refuse until the target's text is committed at
+  `HEAD`. Commit the entry, then rerun the command.
 * A successor in ANOTHER register is spelled `<repo>#<slug>` and resolves
   through the roster — the composed register resolver, or repeatable
   `--roster <register-path>` options. The named entry must exist there and
@@ -243,7 +250,8 @@ decisions lint docs/decisions --repo-root .
 
 Require exit code 0 and a clean result. If it fails, run the force command the
 failing rule names; never weaken an entry or hand-write a cached back-edge to
-silence a diagnostic.
+silence a diagnostic. A `retired.body-present` finding is settled the same way,
+with the `decisions prune` command it names; it needs no ruling.
 
 Report the register, every signal with its measured value, every worksheet row
 with its ruling, the docket entry's `<repo>#<slug>`, each disposition entry with

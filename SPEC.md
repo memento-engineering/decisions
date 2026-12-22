@@ -142,10 +142,11 @@ put it in.
 | `surfaces` | **authored** | the author, then only `decisions resurface` after a move |
 | `status`, `obsoleted-by`, `updated-by` | **cached** | the tooling, from the graph |
 
-**The body is immutable; the force block is a mechanically-maintained cache.** Deriving force
-purely from the graph would be cleaner, but a grepper opening a 2026 entry would read
-`status: accepted` with no way to know it was overruled — fatal for tier 0. So the back-edges are
-denormalized, and `decisions lint` is what keeps them honest.
+**The body is immutable while the entry is in force; the force block is a mechanically-maintained
+cache.** An entry out of force is cut to a stub: see [Pruning](#pruning). Deriving force purely from
+the graph would be cleaner, but a grepper opening a 2026 entry would read `status: accepted` with no
+way to know it was overruled — fatal for tier 0. So the back-edges are denormalized, and
+`decisions lint` is what keeps them honest.
 
 **Edges cross registers.** An authored `obsoletes` or `updates` entry, a cached `obsoleted-by` or
 `updated-by` entry, and the source named in a `superseded by` status are each a slug or the
@@ -182,11 +183,68 @@ rewritten entry a lint finding it did not already carry.
 
 Vacating is a first-class operation, not an edit. It **requires a successor**: a replacement
 decision, or an explicit entry recording that no rule governs the surface any more. Silence is not
-a valid outcome.
+a valid outcome. The stub that replaces a vacated entry's text names the successor, because the
+front matter has no field for it.
 
 Vacating fires two consequences off the `surfaces` edges — open work whose design touches those
 surfaces is flagged for re-validation, and the reversal work can be filed against the affected
 repos.
+
+## Pruning
+
+**An entry superseded, vacated or rejected keeps its file, slug and front matter, and loses its
+title and body.** A title states a rule, so a grep that matched a retired one would print a
+withdrawn instruction with no sign that it was withdrawn. The file stays so that every citation
+still lands, and so that the slug cannot be claimed again. An entry that another only updates is in
+force and keeps all of its text.
+
+A stub replaces the text. It has one form per force, and nothing is added to it. `<successor>` is a
+slug or `<repo>#<slug>`; `<path>` is the entry's path from the repository root, where the command
+runs, quoted when a shell would split it. A superseded entry:
+
+```markdown
+# Retired: superseded by <successor>
+
+Not in force. Read <successor> instead.
+Original text: `git log -p -- <path>`
+```
+
+A vacated entry:
+
+```markdown
+# Retired: vacated
+
+Not in force. Read <successor> instead.
+Original text: `git log -p -- <path>`
+```
+
+A rejected entry:
+
+```markdown
+# Retired: rejected
+
+Not in force. It has no successor.
+Original text: `git log -p -- <path>`
+```
+
+`decisions obsolete` and `decisions vacate` write the stub in the same write as the force cache.
+`decisions prune` cuts entries retired earlier and changes no force: `decisions prune <slug>` cuts
+one, with `--successor <slug>` when it is vacated and never otherwise, and `decisions prune --all`
+cuts every superseded and rejected entry. It refuses an entry in force and leaves one already cut
+alone.
+
+**No text is cut that git does not hold.** `obsolete`, `vacate` and `prune` all refuse, exiting `1`
+and writing nothing, unless the entry's body is committed at `HEAD` as it stands in the working
+tree. Front matter is not compared, and line endings are not text.
+
+`decisions prune` lints a candidate register as the force verbs do, and refuses on a finding of an
+entry it cuts. A finding on any other entry, the successor included, does not refuse. A register
+with an entry that does not parse, or whose local edges do not resolve, is refused whole. `--all`
+cuts everything or nothing: when any entry is refused, or a vacated entry is not yet cut, it writes
+nothing and names each one.
+
+A register with no tooling commits the entry, then writes the stub by hand from
+[`templates/retired.md`](templates/retired.md).
 
 ## The docket
 
@@ -230,8 +288,14 @@ citations resolve across the roster.
 and its surfaces are never edited to make lint pass. An entry that another entry only updates stays
 in force, so its surfaces must still resolve: a successor that removes a surface an earlier entry
 governs obsoletes that entry rather than updating it. Files that moved are re-pointed with
-`decisions resurface`. `decisions obsolete`, `update`, `vacate` and `new` lint their candidates by
-the same rule.
+`decisions resurface`. `decisions obsolete`, `update`, `vacate`, `prune` and `new` lint their
+candidates by the same rule.
+
+**A retired entry holds only its stub.** `retired.body-present` reports an entry whose `status` is
+`superseded by …`, `deprecated` or `rejected` and whose body is anything but the stub of that
+status: authored text, a stub with text added to it, or a stub that names another successor than the
+status does. It is fatal in plain lint and under `--gate`. The stub's path is not checked, because a
+register can move. `decisions prune` cuts what it reports.
 
 The roster comes from repeatable `--roster <register-path>` options, and otherwise from whatever
 register resolver the caller composed — the live mounted roster at tier 2, and the register in the
@@ -311,8 +375,8 @@ predecessor stay separate acts.
 
 The tier table names capabilities, not verbs. Verbs are tooling and change from release to release;
 the [README](README.md#tiers) and `decisions --help` list the current ones. The verbs this
-document defines (`decisions lint`, `index`, `search`, `new`, `obsolete`, `update`, `vacate` and
-`resurface`) are bound by the sections that define them.
+document defines (`decisions lint`, `index`, `search`, `new`, `obsolete`, `update`, `vacate`,
+`prune` and `resurface`) are bound by the sections that define them.
 
 Cross-repo union is a tier-2 property because it needs a live roster: a station enumerates its
 mounted substations at runtime. Backstage's ADR plugin is the only comparable thing in the

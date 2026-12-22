@@ -80,6 +80,7 @@ void main() {
         'search',
         'lint',
         'update',
+        'prune',
         'resurface',
         'render',
         'guide',
@@ -89,6 +90,10 @@ void main() {
       expect(
         output.toString(),
         contains('after a move or rename, re-point surfaces at the new path'),
+      );
+      expect(
+        output.toString(),
+        contains('cut an entry retired earlier to its stub; git keeps the'),
       );
       expect(
         output.toString(),

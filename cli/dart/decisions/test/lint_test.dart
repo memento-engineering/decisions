@@ -5,6 +5,8 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/fixture_body.dart';
+
 const _repoRoot = '../../..';
 const _selfHosted = '../../../docs/decisions';
 const _fixtures = 'test/fixtures';
@@ -276,6 +278,127 @@ void main() {
     });
   });
 
+  group('retired.body-present', () {
+    late Directory sandbox;
+    late Directory register;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decision-lint-retired-');
+      register = Directory(p.join(sandbox.path, 'docs', 'decisions'))
+        ..createSync(recursive: true);
+      _writeUpdatedEntry(
+        register,
+        day: 2,
+        slug: 'replacement',
+        obsoletes: const ['old-rule'],
+      );
+    });
+
+    tearDown(() {
+      if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+    });
+
+    /// Writes one retired entry per force, each with [body] or its own stub.
+    void writeRetired({String? body}) {
+      _writeUpdatedEntry(
+        register,
+        day: 1,
+        slug: 'old-rule',
+        status: 'superseded by replacement',
+        obsoletedBy: 'replacement',
+        body: body,
+      );
+      _writeUpdatedEntry(
+        register,
+        day: 3,
+        slug: 'vacated-rule',
+        status: 'deprecated',
+        body: body,
+      );
+      _writeUpdatedEntry(
+        register,
+        day: 4,
+        slug: 'rejected-rule',
+        status: 'rejected',
+        body: body,
+      );
+    }
+
+    /// Each diagnostic as its file name, rule id and message.
+    List<(String, String, String)> lint() => [
+      for (final item
+          in service
+              .lint(registerPath: register.path, repoRoot: '.')
+              .diagnostics)
+        (p.basename(item.file), item.ruleId, item.message),
+    ];
+
+    const message = 'the retired entry still has its text; cut it with';
+
+    test('reports authored text under every retired status', () {
+      writeRetired(body: '# A rule\n\nDo the thing.\n');
+
+      expect(lint(), [
+        (
+          '2026-01-01-old-rule.md',
+          'retired.body-present',
+          '$message "decisions prune old-rule"',
+        ),
+        (
+          '2026-01-03-vacated-rule.md',
+          'retired.body-present',
+          '$message "decisions prune vacated-rule --successor <slug>"',
+        ),
+        (
+          '2026-01-04-rejected-rule.md',
+          'retired.body-present',
+          '$message "decisions prune rejected-rule"',
+        ),
+      ]);
+    });
+
+    test('reports nothing for each correct stub, nor for an accepted '
+        'entry', () {
+      writeRetired();
+
+      expect(lint(), isEmpty);
+    });
+
+    for (final (name, status, stubStatus, added) in [
+      (
+        'a stub with text below it',
+        'superseded by replacement',
+        'superseded by replacement',
+        '\nThe old rule still helps.\n',
+      ),
+      (
+        'a stub naming another successor than its status',
+        'superseded by replacement',
+        'superseded by other-rule',
+        '',
+      ),
+    ]) {
+      test('reports $name', () {
+        final stub = retiredStub(
+          status: stubStatus,
+          path: 'docs/decisions/2026-01-01-old-rule.md',
+        );
+        _writeUpdatedEntry(
+          register,
+          day: 1,
+          slug: 'old-rule',
+          status: status,
+          obsoletedBy: 'replacement',
+          body: '$stub$added',
+        );
+
+        expect(lint().map((item) => (item.$1, item.$2)), [
+          ('2026-01-01-old-rule.md', DecisionLintRules.retiredBodyPresent),
+        ]);
+      });
+    }
+  });
+
   group('--max-slug-length', () {
     final longSlug = '${'a' * 59}-${'b' * 60}';
     late Directory sandbox;
@@ -460,10 +583,12 @@ File _writeUpdatedEntry(
   List<String> surfaces = const ['test/**'],
   List<String> obsoletes = const [],
   String? obsoletedBy,
+  String? body,
 }) {
   final date = '2026-01-${day.toString().padLeft(2, '0')}';
   final file = File(p.join(register.path, '$date-$slug.md'));
-  file.writeAsStringSync('''
+  file.writeAsStringSync(
+    '''
 ---
 status: $status
 date: $date
@@ -480,7 +605,7 @@ register:
   legacy-id: null
 ---
 
-# $slug
-''');
+${body ?? fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n')}''',
+  );
   return file;
 }

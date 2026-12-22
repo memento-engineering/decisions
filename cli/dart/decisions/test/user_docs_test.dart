@@ -8,6 +8,17 @@ import 'package:test/test.dart';
 /// The repository root, relative to the package root.
 const _repoRoot = '../../..';
 
+/// The section of [markdown] under the level-two [heading].
+String _section(String markdown, String heading) {
+  final start = markdown.indexOf('\n## $heading\n');
+  expect(start, isNot(-1), reason: 'no "$heading" section');
+  final end = markdown.indexOf('\n## ', start + 1);
+  return markdown.substring(start, end == -1 ? markdown.length : end);
+}
+
+/// [text] with every run of whitespace folded to one space.
+String _folded(String text) => text.replaceAll(RegExp(r'\s+'), ' ');
+
 /// The user docs the tier-1 adopter reads: the README's verb inventory,
 /// `SPEC.md`'s deferral to it, and the two style guides, the starter in
 /// `templates/` and this register's own.
@@ -192,6 +203,122 @@ void main() {
     for (final entry in entries) {
       expect(entry.spec, 1, reason: entry.file);
     }
+  });
+
+  group('the docs state what retiring an entry does', () {
+    late String spec;
+    late String template;
+
+    setUpAll(() {
+      spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
+      template = File(
+        p.join(_repoRoot, 'templates', 'retired.md'),
+      ).readAsStringSync();
+    });
+
+    test('SPEC.md limits body immutability to an entry in force', () {
+      expect(
+        _folded(_section(spec, 'Entry format')),
+        contains(
+          '**The body is immutable while the entry is in force; the force '
+          'block is a mechanically-maintained cache.**',
+        ),
+      );
+    });
+
+    test('SPEC.md says a vacated entry\'s stub names the successor', () {
+      expect(
+        _folded(_section(spec, 'Vacating')),
+        contains(
+          'The stub that replaces a vacated entry\'s text names the successor',
+        ),
+      );
+    });
+
+    test('SPEC.md names the verbs that cut and the text they refuse', () {
+      final pruning = _folded(_section(spec, 'Pruning'));
+      for (final clause in [
+        '`decisions obsolete` and `decisions vacate` write the stub in the '
+            'same write as the force cache',
+        '`decisions prune` cuts entries retired earlier',
+        '`obsolete`, `vacate` and `prune` all refuse, exiting `1` and writing '
+            'nothing, unless the entry\'s body is committed at `HEAD` as it '
+            'stands in the working tree',
+        'refuses on a finding of an entry it cuts. A finding on any other '
+            'entry, the successor included, does not refuse',
+        '`templates/retired.md`',
+      ]) {
+        expect(pruning, contains(clause));
+      }
+    });
+
+    test('SPEC.md lists the lint rule and that it is fatal', () {
+      final linting = _folded(_section(spec, 'Linting'));
+      expect(linting, contains('`${DecisionLintRules.retiredBodyPresent}`'));
+      expect(linting, contains('fatal in plain lint and under `--gate`'));
+    });
+
+    test('AGENTS.md limits the convention to an entry in force', () {
+      expect(
+        _folded(File(p.join(_repoRoot, 'AGENTS.md')).readAsStringSync()),
+        contains(
+          '**The body is immutable while the entry is in force; the force '
+          'block is a cache.**',
+        ),
+      );
+    });
+
+    test('SPEC.md and templates/retired.md hold the forms lint accepts', () {
+      final sandbox = Directory.systemTemp.createTempSync('retired-forms-');
+      addTearDown(() => sandbox.deleteSync(recursive: true));
+      const statuses = ['superseded by new-rule', 'deprecated', 'rejected'];
+      final sources = {
+        'SPEC.md': _section(spec, 'Pruning'),
+        'templates/retired.md': template,
+      };
+      for (final MapEntry(key: name, value: source) in sources.entries) {
+        final forms = [
+          for (final fence in RegExp(
+            r'^```markdown\n(.*?)^```$',
+            multiLine: true,
+            dotAll: true,
+          ).allMatches(source))
+            fence[1]!
+                .replaceAll(RegExp('[<{]successor[>}]'), 'new-rule')
+                .replaceAll(RegExp('[<{]path[>}]'), 'docs/decisions/old.md'),
+        ];
+        expect(forms, hasLength(statuses.length), reason: name);
+        for (final (index, status) in statuses.indexed) {
+          final file = File(p.join(sandbox.path, '2026-01-01-old-rule.md'))
+            ..writeAsStringSync('''
+---
+status: $status
+date: 2026-01-01
+register:
+  spec: 1
+  slug: old-rule
+  surfaces: ["lib/**"]
+---
+
+${forms[index]}''');
+          expect(
+            isRetiredStub(parseEntry(file.path)),
+            isTrue,
+            reason: '$name: $status',
+          );
+        }
+      }
+    });
+
+    test('the register holds the ruling on what prune refuses', () {
+      const slug =
+          'decisions-prune-refuses-only-on-findings-of-the-entries-it-cuts';
+      final entry = readRegister(
+        p.join(_repoRoot, 'docs', 'decisions'),
+      ).singleWhere((entry) => entry.slug == slug);
+      expect(p.basename(entry.file), '2026-12-21-$slug.md');
+      expect(entry.status, 'accepted');
+    });
   });
 
   test('the entry schema leaves the slug length to the slug limit', () {

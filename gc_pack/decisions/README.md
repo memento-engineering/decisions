@@ -173,6 +173,11 @@ it prints:
 decisions lint --gate docs/decisions
 ```
 
+A `retired.body-present` finding is an entry superseded, vacated or rejected that still has its
+text. Run `decisions prune --all` for those: it cuts each to a stub that names what to read instead,
+and git keeps the text. Commit the entries first. A vacated entry is cut by itself, with
+`decisions prune <slug> --successor <slug>`.
+
 A release older than the flag exits `64` on it; `decisions lint --help` lists `--gate` when the
 binary has it. Releases that carry the flag also let `obsolete`, `update` and `vacate` write an
 entry's cache while unrelated findings sit elsewhere in the register, so a gated register can stay
@@ -213,5 +218,6 @@ checkout cannot match it. A clean run counts what it exempted:
 `docs/decisions: clean (2 roster-wide surface(s) exempted)`.
 
 **What stays fatal:** everything else plain `decisions lint` reports, namely schema, identity,
-`proposed`, edges, cached force, spec, and any unmatched surface without `roster:`. Each finding
-prints on standard output as `<file>: [<rule>] <message>`, and the job exits `1`.
+`proposed`, edges, cached force, spec, a retired entry that still has its text, and any unmatched
+surface without `roster:`. Each finding prints on standard output as `<file>: [<rule>] <message>`,
+and the job exits `1`.

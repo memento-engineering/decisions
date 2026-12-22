@@ -8,6 +8,7 @@ import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
 import 'register_union.dart';
+import 'shell_word.dart';
 
 /// Everything an author decides about a new entry; the rest is mechanics.
 ///
@@ -115,20 +116,13 @@ final class DecisionNextStep {
         invocation,
         if (registerPath case final path?
             when p.normalize(path) != p.normalize('docs/decisions'))
-          '--register ${_shellWord(path)}',
+          '--register ${shellWord(path)}',
         if (repoRoot case final root? when p.normalize(root) != '.')
-          '--repo-root ${_shellWord(root)}',
+          '--repo-root ${shellWord(root)}',
       ].join(' '),
       final register => '$invocation (run in register $register)',
     };
   }
-
-  static final _plainWord = RegExp(r'^[A-Za-z0-9_./@%+=:,-]+$');
-
-  /// [value] as one POSIX shell word.
-  static String _shellWord(String value) => _plainWord.hasMatch(value)
-      ? value
-      : "'${value.replaceAll("'", r"'\''")}'";
 
   @override
   String toString() => command;

@@ -130,7 +130,9 @@ void main() {
       'a human ruling names the human, an autonomous call the agent seat, '
           'a joint call both',
       '## Edges',
-      'The new entry replaces the named decision entirely.',
+      'The new entry replaces the named decision entirely. Its Context states '
+          'what that decision ruled and why it is replaced, because the old '
+          'text leaves the working tree.',
       'The new entry amends the named decision, which stays in force.',
       'Do not add an edge to make the graph look complete.',
       'The title is declarative',
