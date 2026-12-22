@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/memento-engineering/decisions/schema/decision-clauses.schema.json",
+  "title": "decisions clauses result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "target", "rows"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "target": {
+      "description": "The entry to be retired, as <repo>#<slug>.",
+      "type": "string",
+      "pattern": "^[^#]+#[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "rows": {
+      "description": "One row for each clause a clause map has to account for, those of the target first.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "clause", "outcome", "whereOrWhy"],
+        "properties": {
+          "source": {
+            "description": "The entry that holds the clause, as <repo>#<slug>.",
+            "type": "string",
+            "pattern": "^[^#]+#[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "clause": {
+            "type": "string",
+            "pattern": "^(D[0-9]+|[0-9]+|outcome)$"
+          },
+          "outcome": {
+            "description": "Empty: the author fills it in.",
+            "const": ""
+          },
+          "whereOrWhy": {
+            "description": "Empty: the author fills it in.",
+            "const": ""
+          }
+        }
+      }
+    }
+  }
+}

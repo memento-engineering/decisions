@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
@@ -181,6 +183,142 @@ List<String> clauseMapProblems({
   }
   return problems;
 }
+
+/// One clause a clause map has to account for.
+typedef DecisionClauseRow = ({String source, String clause});
+
+/// The clauses a map has to account for when [target] is retired, printed as
+/// the table an author fills in.
+final class DecisionClauseList {
+  /// Creates the list of [rows] for the entry [target] names.
+  DecisionClauseList({
+    required this.target,
+    required Iterable<DecisionClauseRow> rows,
+  }) : rows = List<DecisionClauseRow>.unmodifiable(rows);
+
+  /// Independent version of the JSON output.
+  static const schemaVersion = 1;
+
+  /// The entry to be retired, as `<repo>#<slug>`.
+  final String target;
+
+  /// One row for each clause, those of [target] first. Each `source` is
+  /// `<repo>#<slug>`, so the rows can go into an entry of any register.
+  final List<DecisionClauseRow> rows;
+
+  /// The clause map table with its last two columns empty, and no trailing
+  /// newline.
+  String toMarkdown() => [
+    '| ${_mapColumns.join(' | ')} |',
+    '|${' --- |' * _mapColumns.length}',
+    for (final row in rows)
+      '| ${row.source.replaceAll('|', r'\|')} | ${row.clause} |  |  |',
+  ].join('\n');
+
+  /// The JSON object `schema/decision-clauses.schema.json` describes.
+  Map<String, Object?> toJson() => {
+    'schemaVersion': schemaVersion,
+    'target': target,
+    'rows': [
+      for (final row in rows)
+        {
+          'source': row.source,
+          'clause': row.clause,
+          'outcome': '',
+          'whereOrWhy': '',
+        },
+    ],
+  };
+}
+
+/// The clauses of an entry could not be listed.
+final class DecisionClauseException implements Exception {
+  /// Creates a refusal carrying [message].
+  const DecisionClauseException(this.message);
+
+  /// Why there is no list.
+  final String message;
+
+  @override
+  String toString() => 'DecisionClauseException: $message';
+}
+
+/// Lists the clauses a clause map has to account for.
+final class DecisionClauseService {
+  /// Creates a service that reads `<repo>#<slug>` amendments through [roster]
+  /// and the register under its limit in [slugLimits].
+  const DecisionClauseService({
+    DecisionRoster roster = const DecisionRegisterRoster.empty(),
+    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+  }) : _roster = roster,
+       _slugLimits = slugLimits;
+
+  final DecisionRoster _roster;
+  final DecisionSlugLimits _slugLimits;
+
+  /// The clauses of [target], an entry in force of the register at
+  /// [registerPath], and of each entry in force that amends it.
+  ///
+  /// Throws [DecisionClauseException] when the register cannot be read, when
+  /// [target] is unknown or no longer accepted, and when any amendment cannot
+  /// be read, because a partial list would pass for a complete one.
+  DecisionClauseList list({
+    required String registerPath,
+    required String target,
+  }) {
+    final (:originRegister, :graph) = _read(registerPath);
+    final entry = graph.entries[target];
+    if (entry == null) {
+      throw DecisionClauseException('unknown entry slug "$target"');
+    }
+    if (entry.status != 'accepted') {
+      throw DecisionClauseException(
+        'entry "$target" must currently be accepted; its status is '
+        '"${entry.status}"',
+      );
+    }
+    final (:sources, :unresolved) = checkedClauseSources(
+      roster: _roster,
+      graph: graph,
+      originRegister: originRegister,
+      target: entry,
+    );
+    if (unresolved.isNotEmpty) {
+      throw DecisionClauseException(
+        'the clauses of "$target" cannot all be listed:\n'
+        '${unresolved.map((name) => '  ${unreadAmendment(name)}').join('\n')}',
+      );
+    }
+    return DecisionClauseList(
+      target: sources.first.reference,
+      rows: [
+        for (final source in sources)
+          for (final clause in decisionClauses(source.entry))
+            (source: source.reference, clause: clause),
+      ],
+    );
+  }
+
+  ({String originRegister, DecisionGraph graph}) _read(String registerPath) {
+    try {
+      return readDecisionGraph(registerPath, slugLimits: _slugLimits);
+    } on DecisionRegisterUnionException catch (error) {
+      throw DecisionClauseException(error.message);
+    } on DecisionParseException catch (error) {
+      throw DecisionClauseException(error.toString());
+    } on DecisionGraphException catch (error) {
+      throw DecisionClauseException(error.toString());
+    } on FileSystemException catch (error) {
+      throw DecisionClauseException(error.message);
+    }
+  }
+}
+
+/// The problem line for an [amendment] that [checkedClauseSources] could not
+/// resolve.
+String unreadAmendment(String amendment) =>
+    'cannot read the amendment "$amendment"; the roster lacks its register, '
+    'or that register lacks the entry';
 
 const _mapSection = 'clause map';
 const _mapColumns = ['source', 'clause', 'outcome', 'where or why'];

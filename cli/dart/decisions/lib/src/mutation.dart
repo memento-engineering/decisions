@@ -258,9 +258,7 @@ final class DecisionMutationService implements DecisionMutator {
       successor: successor,
     );
     final problems = [
-      for (final amendment in unresolved)
-        'cannot read the amendment "$amendment"; the roster lacks its '
-            'register, or that register lacks the entry',
+      for (final amendment in unresolved) unreadAmendment(amendment),
       ...clauseMapProblems(successor: successor, sources: sources),
     ];
     if (problems.isEmpty) return;
