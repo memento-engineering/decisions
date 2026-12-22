@@ -177,6 +177,14 @@ List<Command<int>> _verbs({
         output: resolvedOutput,
         error: resolvedError,
       ),
+    _PruneCommand(
+      linter: linter,
+      registerPaths: resolvedRegisterPaths,
+      slugLimits: slugLimits,
+      committedText: resolvedCommittedText,
+      output: resolvedOutput,
+      error: resolvedError,
+    ),
     _ResurfaceCommand(
       linter: linter,
       registerPaths: resolvedRegisterPaths,
@@ -413,6 +421,131 @@ final class _MutationCommand extends Command<int> {
         successor: successor,
       );
       _output.writeln('$name ${positional.single}: clean');
+      return 0;
+    } on DecisionMutationException catch (error) {
+      _error.writeln('error: ${error.message}');
+      return 1;
+    }
+  }
+}
+
+/// `decisions prune`: cuts entries retired earlier to their stubs.
+final class _PruneCommand extends Command<int> {
+  _PruneCommand({
+    required DecisionLinter? linter,
+    required RegisterPathResolver registerPaths,
+    required DecisionSlugLimits slugLimits,
+    required CommittedTextReader committedText,
+    required StringSink output,
+    required StringSink error,
+  }) : _linter = linter,
+       _registerPaths = registerPaths,
+       _slugLimits = slugLimits,
+       _committedText = committedText,
+       _output = output,
+       _error = error {
+    argParser
+      ..addFlag(
+        'all',
+        negatable: false,
+        help: 'Cut every superseded and rejected entry that is not yet a stub.',
+      )
+      ..addOption(
+        'successor',
+        valueHelp: 'slug',
+        help:
+            'For a vacated entry only: the decision to read instead, as a '
+            'local slug or <repo>#<slug>.',
+      )
+      ..addOption(
+        'register',
+        defaultsTo: 'docs/decisions',
+        help: 'Decision register whose retired entries are cut.',
+      )
+      ..addOption(
+        'repo-root',
+        defaultsTo: '.',
+        help: 'Repository root used for candidate linting.',
+      )
+      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp);
+    addMaxSlugLengthOption(argParser);
+  }
+
+  final DecisionLinter? _linter;
+  final RegisterPathResolver _registerPaths;
+  final DecisionSlugLimits _slugLimits;
+  final CommittedTextReader _committedText;
+  final StringSink _output;
+  final StringSink _error;
+
+  @override
+  String get name => 'prune';
+
+  @override
+  String get description =>
+      'Cut an entry retired earlier to its stub; git keeps the text.\n'
+      '\n'
+      'Takes one slug or --all. The title and body are replaced by a stub, so '
+      'the text\nmust be committed at HEAD first. A vacated entry needs '
+      '--successor, and stops\n--all until it is cut by itself.\n'
+      '\n'
+      'Exits 0 when the entries are cut, or already were, printing one line '
+      'for each on\nstdout. Exits 1 when refused, having written nothing, '
+      'with the reason on stderr;\na missing slug is a refusal, not a usage '
+      'error.';
+
+  @override
+  String get invocation => '${commandInvocation(this)} prune <slug> | --all';
+
+  @override
+  void printUsage() => _output.writeln(usage);
+
+  @override
+  int run() {
+    final slugLimits = resolveSlugLimits(this, _slugLimits);
+    final results = argResults!;
+    final all = results.flag('all');
+    final successor = results.option('successor');
+    if (results.rest.length != (all ? 0 : 1)) {
+      _error.writeln('error: expected exactly one target slug, or --all');
+      return 1;
+    }
+    if (all && successor != null) {
+      _error.writeln(
+        'error: --successor names one vacated entry\'s successor; it does '
+        'not go with --all',
+      );
+      return 1;
+    }
+
+    final service = DecisionPruneService(
+      linter: _linter,
+      roster: _resolveRoster(results, _registerPaths, slugLimits),
+      slugLimits: slugLimits,
+      committedText: _committedText,
+    );
+    final registerPath = results.option('register')!;
+    final repoRoot = results.option('repo-root')!;
+    try {
+      if (all) {
+        final cut = service.pruneAll(
+          registerPath: registerPath,
+          repoRoot: repoRoot,
+        );
+        if (cut.isEmpty) _output.writeln('prune --all: nothing to cut');
+        for (final slug in cut) {
+          _output.writeln('prune $slug: cut');
+        }
+        return 0;
+      }
+      final target = results.rest.single;
+      final cut = service.prune(
+        registerPath: registerPath,
+        repoRoot: repoRoot,
+        target: target,
+        successor: successor,
+      );
+      _output.writeln('prune $target: ${cut ? 'cut' : 'already cut'}');
       return 0;
     } on DecisionMutationException catch (error) {
       _error.writeln('error: ${error.message}');

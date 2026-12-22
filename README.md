@@ -32,7 +32,7 @@ by copying `templates/` and writing files.
 | Tier | What you get | Needs |
 |---|---|---|
 | 0 — prose | format, templates, a greppable register, skills as plain markdown | nothing |
-| 1 — CLI | `decisions lint / index / search / new / update / obsolete / vacate / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
+| 1 — CLI | `decisions lint / index / search / new / update / obsolete / vacate / prune / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
 | 2 — grid | overlay-installed skills, the committee lens, roster-wide cross-repo index and search, decision beads | a station |
 
 The [Gas City pack](#install-in-gas-city) is a way to deliver tier 1 to a Gas City rig's agents,
@@ -79,7 +79,8 @@ result — lint's findings included — goes to standard output; a refusal, an e
 error goes to standard error, so a script can read standard output without filtering it. Help
 you ask for (`--help`, `decisions help <verb>`) is a result: it goes to standard output and exits
 `0`. `obsolete`, `update` and `vacate` refuse a missing target or successor with exit `1`, not
-`64`. `resurface` refuses a missing `--from` or `--to` the same way.
+`64`. `prune` refuses a missing slug or `--all`, and `resurface` a missing `--from` or `--to`, the
+same way.
 
 Elsewhere — Intel Macs, Windows — run the same engine with the Dart SDK:
 
@@ -210,6 +211,34 @@ A move is not a decision, so no entry is written. It refuses, writing nothing, w
 entry carries `--from`, when `--to` matches nothing in the checkout, or when the rewrite
 would leave a rewritten entry with a lint finding it did not have.
 
+## Retire an entry
+
+An entry that is superseded, vacated or rejected keeps its file, slug and front matter, but not its
+text: a grep that matched the old title would print a withdrawn rule with no sign that it was
+withdrawn. Its title and body are replaced by a stub that names what to read instead and the
+command that shows the original:
+
+```markdown
+# Retired: superseded by agents-never-watch-files
+
+Not in force. Read agents-never-watch-files instead.
+Original text: `git log -p -- docs/decisions/2026-08-30-no-file-watching.md`
+```
+
+`decisions obsolete` and `decisions vacate` write the stub in the same write as the force change.
+Commit the entry first: they refuse to cut text that `HEAD` does not hold as it stands.
+
+`decisions lint` reports a retired entry that still has its text as `retired.body-present`. For
+entries retired before this rule, cut them with `prune`:
+
+```sh
+decisions prune no-file-watching                          # one entry
+decisions prune old-rule --successor no-rule-governs      # a vacated one: name what replaced it
+decisions prune --all                                     # every superseded and rejected entry
+```
+
+`--all` cuts everything or nothing: a vacated entry stops it until you cut that entry by itself.
+
 ## What is ours
 
 Borrowed deliberately: MADR's vocabulary, sections, path and status values (MIT/CC0); the IETF's
@@ -225,8 +254,9 @@ The format is settled at spec 1 and self-hosted in [`docs/decisions/`](docs/deci
 
 All three tiers are built. Tier 0 works today by copying `templates/`. Tier 1 is the Dart engine
 in [`cli/dart/decisions/`](cli/dart/decisions): `lint`, `index`, `search`, `new`, `update`,
-`obsolete`, `vacate` and `resurface` work the register; `render` writes its lineage views; `prime`,
-`guide` and `skills` teach an agent to use it; `doctor` checks that the binary can work this register. Tier 2 is
+`obsolete`, `vacate`, `prune` and `resurface` work the register; `render` writes its lineage views;
+`prime`, `guide` and `skills` teach an agent to use it; `doctor` checks that the binary can work this
+register. Tier 2 is
 [`grid_assets/decisions_grid_assets/`](grid_assets/decisions_grid_assets), which installs the
 `decide` and `ratify` skills, vends the `decision-alignment` rubric, and composes a
 `<station> decisions` command over a live roster.

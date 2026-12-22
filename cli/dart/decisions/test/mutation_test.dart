@@ -1744,7 +1744,7 @@ register:
   legacy-id: null
 ---
 
-${fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n\n${body ?? 'A fixture decision body.'}\n')}''',
+${body == null ? fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n\nA fixture decision body.\n') : '# $slug\n\n$body\n'}''',
   );
   return file;
 }

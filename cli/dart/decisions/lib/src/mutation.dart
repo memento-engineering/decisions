@@ -203,14 +203,9 @@ final class DecisionMutationService implements DecisionMutator {
     required String target,
     required String successor,
   }) {
-    if (successor.isEmpty || successor == 'none') {
-      throw const DecisionMutationException(
-        'a concrete successor slug is required; publish a no-rule decision '
-        'entry and pass its slug instead of "none"',
-      );
-    }
+    _requireConcreteSuccessor(successor);
 
-    try {
+    return _refusing(() {
       final originRegister = decisionOriginRegister(
         p.absolute(p.normalize(registerPath)),
       );
@@ -230,6 +225,7 @@ final class DecisionMutationService implements DecisionMutator {
         );
       }
       final localSuccessor = _resolveSuccessor(
+        roster: _roster,
         graph: graph,
         originRegister: originRegister,
         target: targetEntry,
@@ -243,76 +239,7 @@ final class DecisionMutationService implements DecisionMutator {
         localSuccessor: localSuccessor,
         successorReference: successor,
       );
-    } on DecisionMutationException {
-      rethrow;
-    } on DecisionRegisterUnionException catch (error) {
-      throw DecisionMutationException(error.message);
-    } on DecisionParseException catch (error) {
-      throw DecisionMutationException(error.toString());
-    } on DecisionGraphException catch (error) {
-      throw DecisionMutationException(error.toString());
-    } on FileSystemException catch (error) {
-      throw DecisionMutationException(error.message);
-    }
-  }
-
-  /// Resolves [successor] and returns its entry when it is local, or null when
-  /// it is a `<repo>#<slug>` successor resolved through the roster.
-  DecisionEntry? _resolveSuccessor({
-    required DecisionGraph graph,
-    required String originRegister,
-    required DecisionEntry target,
-    required String successor,
-  }) {
-    if (!DecisionReference.isQualified(successor)) {
-      final successorEntry = graph.entries[successor];
-      if (successorEntry == null) {
-        throw DecisionMutationException('unknown successor slug "$successor"');
-      }
-      if (identical(target, successorEntry)) {
-        throw const DecisionMutationException(
-          'target and successor must be distinct entries',
-        );
-      }
-      if (!graph.isBinding(successorEntry.slug)) {
-        throw DecisionMutationException(
-          'successor "$successor" must be binding',
-        );
-      }
-      return successorEntry;
-    }
-
-    final reference = DecisionReference.parse(successor);
-    if (reference == null) {
-      throw DecisionMutationException(
-        'malformed successor "$successor"; a cross-register successor is '
-        'spelled "<repo>#<slug>"',
-      );
-    }
-    if (reference.register == originRegister) {
-      throw DecisionMutationException(
-        'successor "$successor" names this register; pass the bare slug '
-        '"${reference.reference}"',
-      );
-    }
-    final register = _roster.findRegister(reference.register);
-    if (register == null) {
-      throw DecisionMutationException(
-        'unknown successor register "${reference.register}"; it is not in '
-        'this roster',
-      );
-    }
-    final successorEntry = register.graph.findEntry(reference.reference);
-    if (successorEntry == null) {
-      throw DecisionMutationException(
-        'unknown successor "$successor" in roster register '
-        '"${reference.register}"',
-      );
-    }
-    if (!register.graph.isBinding(successorEntry.slug)) {
-      throw DecisionMutationException('successor "$successor" must be binding');
-    }
-    return null;
+    });
   }
 
   String _rewriteCache(
@@ -338,89 +265,191 @@ final class DecisionMutationService implements DecisionMutator {
     required _ForceContext context,
     required String candidate,
   }) {
-    final target = context.target;
-    final successor = context.localSuccessor;
-    final candidateRoot = Directory.systemTemp.createTempSync(
-      'decisions-mutation-',
+    final findings = _candidateFindings(
+      linter: _candidateLinter,
+      registerPath: registerPath,
+      repoRoot: repoRoot,
+      originRegister: context.originRegister,
+      replacements: {p.normalize(p.absolute(context.target.file)): candidate},
+      successorPath: context.localSuccessor?.file,
     );
+    if (findings.isNotEmpty) {
+      throw DecisionMutationException(_uncleanCandidate(findings));
+    }
+    _refusing(
+      () => File(context.target.file).writeAsStringSync(candidate, flush: true),
+    );
+  }
+}
+
+/// Runs [body], turning each error a register's files can raise into a
+/// refusal.
+T _refusing<T>(T Function() body) {
+  try {
+    return body();
+  } on DecisionRegisterUnionException catch (error) {
+    throw DecisionMutationException(error.message);
+  } on DecisionParseException catch (error) {
+    throw DecisionMutationException(error.toString());
+  } on DecisionGraphException catch (error) {
+    throw DecisionMutationException(error.toString());
+  } on FileSystemException catch (error) {
+    throw DecisionMutationException(error.message);
+  }
+}
+
+/// Refuses a [successor] that names no entry.
+void _requireConcreteSuccessor(String successor) {
+  if (successor.isEmpty || successor == 'none') {
+    throw const DecisionMutationException(
+      'a concrete successor slug is required; publish a no-rule decision '
+      'entry and pass its slug instead of "none"',
+    );
+  }
+}
+
+/// Resolves [successor] and returns its entry when it is local, or null when
+/// it is a `<repo>#<slug>` successor resolved through [roster].
+DecisionEntry? _resolveSuccessor({
+  required DecisionRoster roster,
+  required DecisionGraph graph,
+  required String originRegister,
+  required DecisionEntry target,
+  required String successor,
+}) {
+  if (!DecisionReference.isQualified(successor)) {
+    final successorEntry = graph.entries[successor];
+    if (successorEntry == null) {
+      throw DecisionMutationException('unknown successor slug "$successor"');
+    }
+    if (identical(target, successorEntry)) {
+      throw const DecisionMutationException(
+        'target and successor must be distinct entries',
+      );
+    }
+    if (!graph.isBinding(successorEntry.slug)) {
+      throw DecisionMutationException('successor "$successor" must be binding');
+    }
+    return successorEntry;
+  }
+
+  final reference = DecisionReference.parse(successor);
+  if (reference == null) {
+    throw DecisionMutationException(
+      'malformed successor "$successor"; a cross-register successor is '
+      'spelled "<repo>#<slug>"',
+    );
+  }
+  if (reference.register == originRegister) {
+    throw DecisionMutationException(
+      'successor "$successor" names this register; pass the bare slug '
+      '"${reference.reference}"',
+    );
+  }
+  final register = roster.findRegister(reference.register);
+  if (register == null) {
+    throw DecisionMutationException(
+      'unknown successor register "${reference.register}"; it is not in '
+      'this roster',
+    );
+  }
+  final successorEntry = register.graph.findEntry(reference.reference);
+  if (successorEntry == null) {
+    throw DecisionMutationException(
+      'unknown successor "$successor" in roster register '
+      '"${reference.register}"',
+    );
+  }
+  if (!register.graph.isBinding(successorEntry.slug)) {
+    throw DecisionMutationException('successor "$successor" must be binding');
+  }
+  return null;
+}
+
+/// Lints one candidate register carrying [replacements] and returns the sorted
+/// rule ids of the findings that refuse the write, by the repository-relative
+/// path of the touched entry each is on.
+///
+/// [replacements] holds each rewritten entry's text by its normalized absolute
+/// path. The touched entries are those, and the successor at [successorPath]
+/// when one is given; a finding on any other entry is left out. An unmatched
+/// roster-wide surface never refuses, and neither does the successor's own
+/// pending `force.updated-by`, which a later operation settles.
+Map<String, List<String>> _candidateFindings({
+  required DecisionLinter linter,
+  required String registerPath,
+  required String repoRoot,
+  required String originRegister,
+  required Map<String, String> replacements,
+  String? successorPath,
+}) => _refusing(() {
+  final candidateRoot = Directory.systemTemp.createTempSync(
+    'decisions-mutation-',
+  );
+  try {
     // The candidate keeps the target register's own `<repo>/docs/decisions`
     // shape so it lints under the same origin register, and therefore against
     // the same cross-register edges, as the register it will replace.
     final candidateRegister = Directory(
-      p.join(candidateRoot.path, context.originRegister, 'docs', 'decisions'),
+      p.join(candidateRoot.path, originRegister, 'docs', 'decisions'),
     )..createSync(recursive: true);
-    try {
-      final root = p.normalize(p.absolute(repoRoot));
-      final successorSourcePath = successor == null
-          ? null
-          : p.normalize(p.absolute(successor.file));
-      final touchedSourcePaths = {
-        p.normalize(p.absolute(target.file)),
-        if (successorSourcePath != null) successorSourcePath,
-      };
-      final touchedCandidatePaths = <String, String>{};
-      String? successorCandidatePath;
-      final copies = _copyCandidateRegister(
-        registerPath: registerPath,
-        candidateRegister: candidateRegister,
-        replacements: {p.normalize(p.absolute(target.file)): candidate},
+    final root = p.normalize(p.absolute(repoRoot));
+    final successorSourcePath = successorPath == null
+        ? null
+        : p.normalize(p.absolute(successorPath));
+    final copies = _copyCandidateRegister(
+      registerPath: registerPath,
+      candidateRegister: candidateRegister,
+      replacements: replacements,
+    );
+    final touched = <String, String>{};
+    String? successorCandidatePath;
+    for (final sourcePath in {...replacements.keys, ?successorSourcePath}) {
+      final candidatePath = p.normalize(
+        p.relative(p.absolute(copies[sourcePath]!.path), from: root),
       );
-      for (final MapEntry(key: sourcePath, value: copy) in copies.entries) {
-        if (touchedSourcePaths.contains(sourcePath)) {
-          final candidatePath = p.normalize(
-            p.relative(p.absolute(copy.path), from: root),
-          );
-          touchedCandidatePaths[candidatePath] = p.normalize(
-            p.relative(sourcePath, from: root),
-          );
-          if (successorSourcePath != null &&
-              p.equals(sourcePath, successorSourcePath)) {
-            successorCandidatePath = candidatePath;
-          }
-        }
-      }
-
-      final result = _candidateLinter.lint(
-        registerPath: candidateRegister.path,
-        repoRoot: repoRoot,
-      );
-      final violations = <String, Set<String>>{};
-      for (final diagnostic in result.diagnostics) {
-        if (isRosterWideSurfaceUnmatched(diagnostic)) continue;
-        final diagnosticPath = p.normalize(diagnostic.file);
-        if (diagnosticPath == successorCandidatePath &&
-            diagnostic.ruleId == DecisionLintRules.forceUpdatedBy) {
-          continue;
-        }
-        final originalPath = touchedCandidatePaths[diagnosticPath];
-        if (originalPath == null) continue;
-        violations
-            .putIfAbsent(originalPath, () => <String>{})
-            .add(diagnostic.ruleId);
-      }
-      if (violations.isNotEmpty) {
-        final paths = violations.keys.toList()..sort();
-        final summary = paths
-            .map((path) {
-              final rules = violations[path]!.toList()..sort();
-              return '$path [${rules.join(', ')}]';
-            })
-            .join('; ');
-        throw DecisionMutationException(
-          'candidate register is not clean: $summary',
-        );
-      }
-      File(target.file).writeAsStringSync(candidate, flush: true);
-    } on DecisionMutationException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw DecisionMutationException(error.message);
-    } finally {
-      if (candidateRoot.existsSync()) {
-        candidateRoot.deleteSync(recursive: true);
+      touched[candidatePath] = p.normalize(p.relative(sourcePath, from: root));
+      if (sourcePath == successorSourcePath) {
+        successorCandidatePath = candidatePath;
       }
     }
+
+    final result = linter.lint(
+      registerPath: candidateRegister.path,
+      repoRoot: repoRoot,
+    );
+    final findings = <String, Set<String>>{};
+    for (final diagnostic in result.diagnostics) {
+      if (isRosterWideSurfaceUnmatched(diagnostic)) continue;
+      final diagnosticPath = p.normalize(diagnostic.file);
+      if (diagnosticPath == successorCandidatePath &&
+          diagnostic.ruleId == DecisionLintRules.forceUpdatedBy) {
+        continue;
+      }
+      final originalPath = touched[diagnosticPath];
+      if (originalPath == null) continue;
+      findings
+          .putIfAbsent(originalPath, () => <String>{})
+          .add(diagnostic.ruleId);
+    }
+    return {
+      for (final path in findings.keys.toList()..sort())
+        path: findings[path]!.toList()..sort(),
+    };
+  } finally {
+    if (candidateRoot.existsSync()) {
+      candidateRoot.deleteSync(recursive: true);
+    }
   }
+});
+
+/// The refusal that names each touched entry in [findings] and its rules.
+String _uncleanCandidate(Map<String, List<String>> findings) {
+  final summary = [
+    for (final MapEntry(key: path, value: rules) in findings.entries)
+      '$path [${rules.join(', ')}]',
+  ].join('; ');
+  return 'candidate register is not clean: $summary';
 }
 
 final _frontMatter = RegExp(r'^---(\r?\n)(.*?)(\r?\n)---(\r?\n)', dotAll: true);
@@ -773,6 +802,204 @@ final class DecisionResurfaceService {
     } finally {
       if (candidateRoot.existsSync()) {
         candidateRoot.deleteSync(recursive: true);
+      }
+    }
+  }
+}
+
+/// Cuts entries retired earlier to their stubs.
+///
+/// Pruning changes no force: each entry it cuts is already superseded,
+/// vacated or rejected, and its front matter is kept byte for byte. Only a
+/// finding on an entry it cuts refuses the write; the successor may itself be
+/// retired and not yet cut.
+final class DecisionPruneService {
+  /// Creates a service whose candidate register is checked by [linter] when
+  /// one is supplied, and otherwise by a linter over [roster], which also
+  /// resolves `<repo>#<slug>` successors. The register is read, and the
+  /// default linter parses, under its limit in [slugLimits]. [committedText]
+  /// answers whether the text a cut would remove is committed.
+  const DecisionPruneService({
+    DecisionLinter? linter,
+    DecisionRoster roster = const DecisionRegisterRoster.empty(),
+    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+    CommittedTextReader committedText = const GitCommittedTextReader(),
+  }) : _linter = linter,
+       _roster = roster,
+       _slugLimits = slugLimits,
+       _committedText = committedText;
+
+  final DecisionLinter? _linter;
+  final DecisionRoster _roster;
+  final DecisionSlugLimits _slugLimits;
+  final CommittedTextReader _committedText;
+
+  DecisionLinter get _candidateLinter =>
+      _linter ?? DecisionLintService(roster: _roster, slugLimits: _slugLimits);
+
+  /// Cuts [target] to its stub and returns true, or returns false when it is
+  /// already its stub.
+  ///
+  /// [successor] is required for a vacated entry, whose front matter names
+  /// none, and refused for any other. Throws [DecisionMutationException],
+  /// having written nothing, on every refusal.
+  bool prune({
+    required String registerPath,
+    required String repoRoot,
+    required String target,
+    String? successor,
+  }) {
+    final (:originRegister, :graph) = _read(registerPath);
+    final entry = graph.entries[target];
+    if (entry == null) {
+      throw DecisionMutationException('unknown target slug "$target"');
+    }
+    if (isInForce(entry)) {
+      throw DecisionMutationException(
+        'target "$target" is in force; only a retired entry is cut',
+      );
+    }
+    final vacated = entry.status == 'deprecated';
+    if (successor != null && !vacated) {
+      throw DecisionMutationException(
+        'target "$target" is not vacated, so it takes no --successor',
+      );
+    }
+    if (isRetiredStub(entry)) return false;
+    if (vacated) {
+      if (successor == null) {
+        throw DecisionMutationException(_needsSuccessor(entry));
+      }
+      _requireConcreteSuccessor(successor);
+      _refusing(
+        () => _resolveSuccessor(
+          roster: _roster,
+          graph: graph,
+          originRegister: originRegister,
+          target: entry,
+          successor: successor,
+        ),
+      );
+    }
+
+    final cuts = {
+      p.normalize(p.absolute(entry.file)): _cut(entry, successor: successor),
+    };
+    final findings = _findings(
+      registerPath: registerPath,
+      repoRoot: repoRoot,
+      originRegister: originRegister,
+      cuts: cuts,
+    );
+    if (findings.isNotEmpty) {
+      throw DecisionMutationException(_uncleanCandidate(findings));
+    }
+    _write(cuts);
+    return true;
+  }
+
+  /// Cuts every retired entry that is not yet its stub, and returns the slugs
+  /// it cut, in register file order.
+  ///
+  /// Every cut is checked before the first is written. When any of them is
+  /// refused, a vacated entry included because its successor has to be named,
+  /// throws one [DecisionMutationException] naming each, having written
+  /// nothing.
+  List<String> pruneAll({
+    required String registerPath,
+    required String repoRoot,
+  }) {
+    final (:originRegister, :graph) = _read(registerPath);
+    final uncut = [
+      for (final entry in graph.entries.values)
+        if (!isInForce(entry) && !isRetiredStub(entry)) entry,
+    ]..sort((left, right) => left.file.compareTo(right.file));
+    if (uncut.isEmpty) return const [];
+
+    final reasons = <String>[];
+    final cuts = <String, String>{};
+    for (final entry in uncut) {
+      if (entry.status == 'deprecated') {
+        reasons.add(_needsSuccessor(entry));
+        continue;
+      }
+      try {
+        cuts[p.normalize(p.absolute(entry.file))] = _cut(entry);
+      } on DecisionMutationException catch (refusal) {
+        reasons.add(refusal.message);
+      }
+    }
+    if (cuts.isNotEmpty) {
+      final findings = _findings(
+        registerPath: registerPath,
+        repoRoot: repoRoot,
+        originRegister: originRegister,
+        cuts: cuts,
+      );
+      if (findings.isNotEmpty) reasons.add(_uncleanCandidate(findings));
+    }
+    if (reasons.isNotEmpty) {
+      throw DecisionMutationException(
+        'no entry was cut:\n${reasons.map((reason) => '  $reason').join('\n')}',
+      );
+    }
+    _write(cuts);
+    return [for (final entry in uncut) entry.slug];
+  }
+
+  ({String originRegister, DecisionGraph graph}) _read(String registerPath) =>
+      _refusing(() {
+        final originRegister = decisionOriginRegister(
+          p.absolute(p.normalize(registerPath)),
+        );
+        return (
+          originRegister: originRegister,
+          graph: DecisionGraph(
+            readRegister(
+              registerPath,
+              maxSlugLength: _slugLimits.forRegister(originRegister),
+            ),
+          ),
+        );
+      });
+
+  String _cut(DecisionEntry entry, {String? successor}) => _refusing(
+    () => _cutToStub(
+      entry,
+      status: entry.status,
+      successor: successor,
+      committedText: _committedText,
+    ),
+  );
+
+  /// The findings on the entries in [cuts] alone: no successor is passed, so
+  /// none on a successor counts.
+  Map<String, List<String>> _findings({
+    required String registerPath,
+    required String repoRoot,
+    required String originRegister,
+    required Map<String, String> cuts,
+  }) => _candidateFindings(
+    linter: _candidateLinter,
+    registerPath: registerPath,
+    repoRoot: repoRoot,
+    originRegister: originRegister,
+    replacements: cuts,
+  );
+
+  static String _needsSuccessor(DecisionEntry entry) =>
+      '${entry.slug} is vacated, and its front matter names no successor; run '
+      '"decisions prune ${entry.slug} --successor <slug>"';
+
+  static void _write(Map<String, String> cuts) {
+    for (final MapEntry(key: path, value: text) in cuts.entries) {
+      try {
+        File(path).writeAsStringSync(text, flush: true);
+      } on FileSystemException catch (error) {
+        throw DecisionMutationException(
+          'cannot write $path: ${error.osError?.message ?? error.message}; '
+          'entries before it may be cut, and a rerun finishes the rest',
+        );
       }
     }
   }

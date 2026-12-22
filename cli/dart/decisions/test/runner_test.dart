@@ -78,6 +78,14 @@ void main() {
     });
   }
 
+  test('both hosts carry the prune verb', () {
+    final grouped = DecisionsCommand(output: StringBuffer());
+    final runner = DecisionsCommandRunner(output: StringBuffer());
+
+    expect(grouped.subcommands['prune']?.name, 'prune');
+    expect(runner.commands['prune']?.name, 'prune');
+  });
+
   test('both hosts carry the resurface verb', () {
     final grouped = DecisionsCommand(output: StringBuffer());
     final runner = DecisionsCommandRunner(output: StringBuffer());
