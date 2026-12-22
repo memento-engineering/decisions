@@ -317,9 +317,8 @@ standard error and exits `1`, because a partial list would pass for a complete o
 
 **When the map is written.** The map is body text, and
 [the body is immutable while the entry is in force](#edges--authored-versus-cached). The author
-fills the map in from `decisions clauses` before recording the entry. An entry not yet committed can
-be deleted and recorded again with a whole map. Once the entry is committed, a refused map is not
-edited:
+fills the map in from `decisions clauses` before recording the entry. Once the entry is recorded, a
+refused map is not edited:
 
 - An amendment that landed after the entry was recorded is retired first, by a new entry that
   obsoletes it and updates the restating entry. It is then outside the checked set.

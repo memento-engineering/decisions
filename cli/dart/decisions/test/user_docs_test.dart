@@ -346,11 +346,13 @@ ${forms[index]}''');
         'A successor with no `## Clause map` owes none',
         '`decisions clauses <slug>` prints that table',
         'fills the map in from `decisions clauses` before recording the entry',
-        'Once the entry is committed, a refused map is not edited',
+        'Once the entry is recorded, a refused map is not edited',
         'not that a clause was restated faithfully',
       ]) {
         expect(section, contains(clause));
       }
+      expect(section, isNot(contains('An entry not yet committed')));
+      expect(section, isNot(contains('Once the entry is committed')));
       expect(
         _folded(_section(spec, 'Pruning')),
         contains('[clause map](#the-clause-map)'),
