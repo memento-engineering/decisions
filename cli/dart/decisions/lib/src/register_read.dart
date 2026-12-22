@@ -24,7 +24,8 @@ T? readOrRefuse<T extends Object>(StringSink error, T Function() read) {
   } on FileSystemException catch (exception) {
     final message = exception.osError?.message ?? exception.message;
     final path = exception.path;
-    reason = path == null ? message : '$path: $message';
+    // An exception made without a path holds the empty string, not null.
+    reason = path == null || path.isEmpty ? message : '$path: $message';
   }
   error.writeln('error: $reason');
   return null;

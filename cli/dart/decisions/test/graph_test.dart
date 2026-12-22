@@ -112,6 +112,34 @@ void main() {
       expect(graph.pendingEdges, [same(pending)]);
     });
 
+    test('keeps the kind of each unresolved reference', () {
+      final register = Directory.systemTemp.createTempSync('decisions-graph-');
+      addTearDown(() => register.deleteSync(recursive: true));
+      _writeLegacyEntry(
+        register,
+        'source-rule',
+        obsoletes: 'missing-old',
+        updates: 'missing-base',
+      );
+      final reported = <String>[];
+
+      final graph = DecisionGraph.reportingUnresolved(
+        readRegister(register.path),
+        onUnresolved: (_, reference) => reported.add(reference),
+      );
+
+      expect(reported, unorderedEquals(['missing-old', 'missing-base']));
+      expect(
+        graph
+            .pendingFrom('source-rule')
+            .map((edge) => (edge.kind, edge.targetReference)),
+        unorderedEquals([
+          (DecisionEdgeKind.obsoletes, 'missing-old'),
+          (DecisionEdgeKind.updates, 'missing-base'),
+        ]),
+      );
+    });
+
     test('matches the default constructor when every local edge resolves', () {
       final entries = readRegister(_fixtureRegister);
       final expected = DecisionGraph(entries);
@@ -203,7 +231,12 @@ Matcher _throwsGraphError(String message) => throwsA(
 );
 
 /// Writes an accepted entry [slug] whose `legacy-id` is `A1`.
-void _writeLegacyEntry(Directory register, String slug, {String? updates}) {
+void _writeLegacyEntry(
+  Directory register,
+  String slug, {
+  String? obsoletes,
+  String? updates,
+}) {
   File(p.join(register.path, '2026-01-01-$slug.md')).writeAsStringSync('''
 ---
 status: accepted
@@ -213,7 +246,7 @@ register:
   spec: 1
   slug: $slug
   surfaces: ["lib/**"]
-  obsoletes: []
+  obsoletes: [${obsoletes ?? ''}]
   updates: [${updates ?? ''}]
   obsoleted-by: null
   updated-by: []

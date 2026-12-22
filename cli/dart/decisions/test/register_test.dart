@@ -371,6 +371,32 @@ void main() {
       expect(union.registers.single.graph.entries.keys, ['dangling-rule']);
     });
 
+    test('reports a malformed local reference that lint calls invalid', () {
+      final register = p.join(sandbox.path, 'odd_repo', 'docs', 'decisions');
+      final file = _writeLimitEntry(
+        register,
+        'odd-rule',
+        updates: ['Not A Slug'],
+      );
+
+      final union = DecisionRegisterUnion.fromRegisterPaths([register]);
+      final linted = const DecisionLintService().lint(
+        registerPath: register,
+        repoRoot: p.join(sandbox.path, 'odd_repo'),
+      );
+
+      final diagnostic = union.diagnostics.single;
+      expect(diagnostic.ruleId, 'edge.dangling-local');
+      expect(diagnostic.file, file);
+      expect(
+        diagnostic.message,
+        'authored reference "Not A Slug" does not resolve',
+      );
+      final lintRules = linted.diagnostics.map((d) => d.ruleId);
+      expect(lintRules, contains('edge.invalid-reference'));
+      expect(lintRules, isNot(contains('edge.dangling-local')));
+    });
+
     test('leaves the other register of the union unchanged', () {
       List<(String, String, String, DecisionEdgeKind)> edgesOf(
         DecisionGraph graph,

@@ -457,15 +457,45 @@ register:
         },
         {'ruleId': 'edge.dangling-local', 'file': source, 'message': message},
       ]);
-      final schema = JsonSchema.create(
-        jsonDecode(
-              File(
-                '../../../schema/decision-index.schema.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, Object?>,
-      );
-      expect(schema.validate(decoded).isValid, isTrue);
+      expect(_indexSchema().validate(decoded).isValid, isTrue);
+    });
+
+    test('keeps the kind of a dangling obsoletes edge', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      _write(register, 'source-rule', obsoletes: 'missing-local');
+
+      final decoded = await _runJson(['index', register]);
+
+      final decision = (decoded['decisions'] as List<dynamic>).single as Map;
+      expect(decision['edges'], [
+        {
+          'kind': 'obsoletes',
+          'reference': 'missing-local',
+          'resolution': 'dangling',
+        },
+      ]);
+    });
+
+    test('reports an empty reference and lists no edge for it', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      final source = _write(register, 'source-rule', updates: '""');
+
+      final result = await _runCli(['index', '--json', register]);
+
+      expect(result.code, 0);
+      expect(result.err, isEmpty);
+      final decoded = jsonDecode(result.out) as Map<String, dynamic>;
+      expect(_indexSchema().validate(decoded).isValid, isTrue);
+      final decision = (decoded['decisions'] as List<dynamic>).single as Map;
+      expect(decision['slug'], 'source-rule');
+      expect(decision['edges'], isEmpty);
+      expect(decoded['diagnostics'], [
+        {
+          'ruleId': 'edge.dangling-local',
+          'file': source,
+          'message': 'authored reference "" does not resolve',
+        },
+      ]);
     });
   });
 
@@ -520,12 +550,21 @@ register:
 /// A kebab-case slug of 81 characters, one over the default limit.
 final _overlongSlug = '${'a' * 40}-${'b' * 40}';
 
+/// The published schema of the index's JSON document.
+JsonSchema _indexSchema() => JsonSchema.create(
+  jsonDecode(
+        File('../../../schema/decision-index.schema.json').readAsStringSync(),
+      )
+      as Map<String, Object?>,
+);
+
 /// Writes an accepted entry and returns its path.
 String _write(
   String register,
   String slug, {
   String? title,
   int spec = 1,
+  String? obsoletes,
   String? updates,
   String? legacyId,
 }) {
@@ -540,7 +579,7 @@ register:
   spec: $spec
   slug: $slug
   surfaces: ["lib/**"]
-  obsoletes: []
+  obsoletes: [${obsoletes ?? ''}]
   updates: [${updates ?? ''}]
   obsoleted-by: null
   updated-by: []
@@ -605,6 +644,12 @@ final _unreadable = <String, _Unreadable Function(String sandbox)>{
     final file = _write(register, 'some-rule');
     File(file).writeAsBytesSync([0x2d, 0xff, 0xfe, 0xc3, 0x28]);
     return (registers: [register], names: ['$file: ', 'decode']);
+  },
+  'an entry without read permission': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    final file = _write(register, 'some-rule');
+    expect(Process.runSync('chmod', ['000', file]).exitCode, 0);
+    return (registers: [register], names: ['$file: Permission denied']);
   },
 };
 

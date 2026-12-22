@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:decisions/decisions.dart';
+import 'package:decisions/src/register_read.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -232,6 +233,30 @@ void main() {
     }
   });
 
+  test('a file-system refusal names what the exception holds', () {
+    const denied = OSError('Permission denied', 13);
+    for (final (exception, line) in const [
+      (
+        FileSystemException('Cannot open file', 'a.md', denied),
+        'error: a.md: Permission denied\n',
+      ),
+      (
+        FileSystemException('Cannot open file', null, denied),
+        'error: Permission denied\n',
+      ),
+      (
+        FileSystemException('Cannot open file', 'a.md'),
+        'error: a.md: Cannot open file\n',
+      ),
+      (FileSystemException('Cannot open file'), 'error: Cannot open file\n'),
+    ]) {
+      final error = StringBuffer();
+
+      expect(readOrRefuse<Object>(error, () => throw exception), isNull);
+      expect(error.toString(), line);
+    }
+  });
+
   test('search help states the refusal contract', () async {
     final result = await _runCli(['search', '--help'], const []);
 
@@ -372,6 +397,12 @@ final _unreadable = <String, _Unreadable Function(String sandbox)>{
     final file = _write(register, 'some-rule');
     File(file).writeAsBytesSync([0x2d, 0xff, 0xfe, 0xc3, 0x28]);
     return (registers: [register], names: ['$file: ', 'decode']);
+  },
+  'an entry without read permission': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    final file = _write(register, 'some-rule');
+    expect(Process.runSync('chmod', ['000', file]).exitCode, 0);
+    return (registers: [register], names: ['$file: Permission denied']);
   },
 };
 
