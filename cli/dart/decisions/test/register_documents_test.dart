@@ -38,6 +38,24 @@ void main() {
     });
   });
 
+  group('decisionFileSlug', () {
+    test('reads the slug a dated file name carries', () {
+      expect(decisionFileSlug('docs/decisions/2026-01-01-a-rule.md'), 'a-rule');
+      expect(decisionFileSlug('2026-11-05-A7.md'), 'A7');
+    });
+
+    test('gives none for a name that is not dated', () {
+      for (final name in [
+        'notes.md',
+        'README.md',
+        '2026-01-01.md',
+        '2026-01-01-a.txt',
+      ]) {
+        expect(decisionFileSlug(name), isNull, reason: name);
+      }
+    });
+  });
+
   group('a register holding README.md and STYLE.md', () {
     late Directory sandbox;
     late Directory register;

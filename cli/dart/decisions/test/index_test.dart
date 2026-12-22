@@ -166,7 +166,11 @@ void main() {
 
     expect(indexed.diagnostics.single.toJson(), lintDiagnostic.toJson());
     expect(indexed.diagnostics.single.ruleId, DecisionLintRules.entrySchema);
-    expect(indexed.diagnostics.single.message, 'invalid `slug`');
+    expect(
+      indexed.diagnostics.single.message,
+      'invalid `slug`: 93 characters, over the limit of 80; '
+      '--max-slug-length <n> reads a register with longer slugs',
+    );
   });
 
   test('accepts the live 62-character slug and skips an over-80 sibling', () {

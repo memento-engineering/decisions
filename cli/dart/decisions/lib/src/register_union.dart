@@ -161,10 +161,12 @@ final class DecisionRegisterUnion implements DecisionRoster {
         );
       }
 
+      final unparsedFiles = <String>[];
       final entries = readRegister(
         path,
         maxSlugLength: slugLimits.forRegister(name),
         onParseError: (error) {
+          unparsedFiles.add(error.file);
           diagnostics.add(DecisionLintDiagnostic.fromParseException(error));
         },
       );
@@ -188,6 +190,7 @@ final class DecisionRegisterUnion implements DecisionRoster {
               DecisionLintDiagnostic.danglingLocalEdge(
                 file: source.file,
                 reference: reference,
+                unparsedFiles: unparsedFiles,
               ),
             );
           },

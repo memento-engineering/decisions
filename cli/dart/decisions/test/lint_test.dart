@@ -474,7 +474,8 @@ void main() {
       expect(unlimited['diagnostics'], hasLength(1));
       expect(
         ((unlimited['diagnostics']! as List).single as Map)['message'],
-        'invalid `slug`',
+        'invalid `slug`: 120 characters, over the limit of 80; '
+        '--max-slug-length <n> reads a register with longer slugs',
       );
     });
 
@@ -534,6 +535,145 @@ void main() {
         expect(output.toString(), isEmpty);
       });
     }
+  });
+
+  group('a slug over the limit', () {
+    final longSlug = '${'a' * 40}-${'b' * 40}';
+    late Directory sandbox;
+    late String root;
+    late String reg;
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      expect(longSlug, hasLength(81));
+      sandbox = Directory.systemTemp.createTempSync('decisions-over-limit-');
+      root = p.join(sandbox.path, 'long_repo');
+      reg = p.join(root, 'docs', 'decisions');
+      Directory(reg).createSync(recursive: true);
+      File(p.join(root, 'README.md')).writeAsStringSync('# fixture\n');
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    tearDown(() {
+      if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+    });
+
+    Future<int> run(List<String> args) => DecisionsCommandRunner(
+      output: output,
+      error: error,
+      registerPaths: () => [reg],
+    ).run(args);
+
+    test('names the length, the limit and the option for a slug over the '
+        'limit', () async {
+      _writeLongEntry(reg, longSlug);
+
+      expect(await run(['lint', reg, '--repo-root', root]), 1);
+      expect(
+        output.toString(),
+        contains(
+          '[entry.schema] invalid `slug`: 81 characters, over the limit of 80; '
+          '--max-slug-length <n> reads a register with longer slugs\n',
+        ),
+      );
+    });
+
+    test('reads the same slug under a limit of its own length', () async {
+      _writeLongEntry(reg, longSlug);
+
+      expect(
+        await run([
+          'lint',
+          reg,
+          '--repo-root',
+          root,
+          '--max-slug-length',
+          '81',
+        ]),
+        0,
+      );
+      expect(output.toString(), contains(': clean'));
+      expect(output.toString(), isNot(contains('entry.schema')));
+    });
+
+    test('a slug that is not kebab-case keeps its message at any length', () {
+      for (final slug in ['Not_Kebab', 'A' * 81]) {
+        _writeLongEntry(reg, slug);
+
+        final result = const DecisionLintService().lint(
+          registerPath: reg,
+          repoRoot: root,
+        );
+
+        expect(result.diagnostics.map((item) => (item.ruleId, item.message)), [
+          (DecisionLintRules.entrySchema, 'invalid `slug`'),
+        ], reason: slug);
+        File(p.join(reg, '2026-11-05-$slug.md')).deleteSync();
+      }
+    });
+
+    /// The message of each `edge.dangling-local` finding, keyed by the base
+    /// name of the file it is on. Fails when a file has more than one.
+    Map<String, String> danglingMessages() {
+      final result = const DecisionLintService().lint(
+        registerPath: reg,
+        repoRoot: root,
+      );
+      final messages = <String, String>{};
+      for (final item in result.diagnostics) {
+        if (item.ruleId != DecisionLintRules.edgeDanglingLocal) continue;
+        final name = p.basename(item.file);
+        expect(messages, isNot(contains(name)));
+        messages[name] = item.message;
+      }
+      return messages;
+    }
+
+    void writeUnparsed(String name) =>
+        File(p.join(reg, name)).writeAsStringSync('no front matter\n');
+
+    void writeUpdating(String target, {required int day}) => _writeUpdatedEntry(
+      Directory(reg),
+      day: day,
+      slug: 'source-$day',
+      updates: [target],
+      surfaces: ['README.md'],
+    );
+
+    test('names the unparsed file a reference points at', () {
+      _writeLongEntry(reg, longSlug);
+      writeUnparsed('2026-11-05-broken-rule.md');
+      writeUpdating(longSlug, day: 1);
+      writeUpdating('broken-rule', day: 2);
+
+      expect(danglingMessages(), {
+        '2026-01-01-source-1.md':
+            'authored reference "$longSlug" does not resolve: '
+            '2026-11-05-$longSlug.md holds it and does not parse',
+        '2026-01-02-source-2.md':
+            'authored reference "broken-rule" does not resolve: '
+            '2026-11-05-broken-rule.md holds it and does not parse',
+      });
+    });
+
+    test('keeps the message when no unparsed file is named for the '
+        'reference', () {
+      writeUnparsed('2026-11-05-other-missing-rule.md');
+      writeUnparsed('2026-11-05-A7.md');
+      writeUpdating('missing-rule', day: 1);
+      writeUpdating('A7', day: 2);
+      writeUpdating('absent-rule', day: 3);
+
+      expect(danglingMessages(), {
+        '2026-01-01-source-1.md':
+            'authored reference "missing-rule" does not resolve',
+        '2026-01-02-source-2.md': 'authored reference "A7" does not resolve',
+        '2026-01-03-source-3.md':
+            'authored reference "absent-rule" does not resolve',
+      });
+    });
   });
 }
 
