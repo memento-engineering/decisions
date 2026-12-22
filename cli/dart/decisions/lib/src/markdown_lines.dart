@@ -66,6 +66,8 @@ final class MarkdownHeading {
 /// entry: a fenced code block closes only on a fence of its own character at
 /// least as long as the opening one, and lines inside it are not headings; a
 /// setext underline counts under a paragraph outside a list or block quote.
+/// Beyond CommonMark, a line of hyphens under a table is not an underline, as
+/// where tables are rendered it does not make the table a heading.
 final class MarkdownLines {
   const MarkdownLines._(this.lines, this.headings);
 
@@ -97,7 +99,8 @@ final class MarkdownLines {
         continue;
       }
       if (paragraph.isNotEmpty && !inContainer) {
-        if (_setextUnderline.firstMatch(line)?.group(1) case final underline?) {
+        if (_setextUnderline.firstMatch(line)?.group(1) case final underline?
+            when !(underline.startsWith('-') && _holdsTable(paragraph))) {
           final first = lines.length - paragraph.length;
           for (var i = first; i < lines.length; i++) {
             lines[i] = MarkdownLine(lines[i].text, MarkdownLineKind.heading);
@@ -170,6 +173,19 @@ final class MarkdownLines {
   /// Every heading, in order.
   final List<MarkdownHeading> headings;
 
+  /// Whether a table starts in [paragraph]; it then runs to its last line.
+  static bool _holdsTable(List<String> paragraph) {
+    for (var i = 1; i < paragraph.length; i++) {
+      if (isTableDelimiter(
+        tableCells(paragraph[i]),
+        header: tableCells(paragraph[i - 1]),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static final _fenceOpen = RegExp(r'^ {0,3}(`{3,}|~{3,})(.*)$');
   static final _fenceClose = RegExp(r'^ {0,3}(`{3,}|~{3,})[ \t]*$');
   static final _atx = RegExp(
@@ -185,3 +201,20 @@ final class MarkdownLines {
   );
   static final _indentedCode = RegExp(r'^(?: {4}|\t)');
 }
+
+final _unescapedPipe = RegExp(r'(?<!\\)\|');
+final _delimiterCell = RegExp(r'^:?-+:?$');
+
+/// The trimmed cells of a table row, its outer pipes optional and an escaped
+/// pipe read as a literal one.
+List<String> tableCells(String text) {
+  final cells = text.trim().split(_unescapedPipe);
+  if (cells.length > 1 && cells.first.isEmpty) cells.removeAt(0);
+  if (cells.length > 1 && cells.last.isEmpty) cells.removeLast();
+  return [for (final cell in cells) cell.replaceAll(r'\|', '|').trim()];
+}
+
+/// Whether [cells] are the delimiter row that makes the row above it, with the
+/// cells [header], the header of a table.
+bool isTableDelimiter(List<String> cells, {required List<String> header}) =>
+    cells.length == header.length && cells.every(_delimiterCell.hasMatch);

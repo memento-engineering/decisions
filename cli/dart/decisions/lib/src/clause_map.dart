@@ -359,7 +359,7 @@ List<_MapRow>? _mapRows(DecisionEntry entry) {
         inTable = false;
         continue;
       }
-      final cells = _cells(line.text);
+      final cells = tableCells(line.text);
       if (inTable) {
         String cell(int index) => index < cells.length ? cells[index] : '';
         rows!.add((
@@ -380,26 +380,12 @@ List<_MapRow>? _mapRows(DecisionEntry entry) {
   return rows;
 }
 
-final _delimiterCell = RegExp(r'^:?-+:?$');
-
 bool _isMapHeader(List<String> header, List<String> delimiter) =>
     header.length == _mapColumns.length &&
-    delimiter.length == _mapColumns.length &&
-    delimiter.every(_delimiterCell.hasMatch) &&
+    isTableDelimiter(delimiter, header: header) &&
     header.indexed.every(
       (cell) => cell.$2.toLowerCase() == _mapColumns[cell.$1],
     );
-
-final _unescapedPipe = RegExp(r'(?<!\\)\|');
-
-/// The trimmed cells of a table row, its outer pipes optional and an escaped
-/// pipe read as a literal one.
-List<String> _cells(String text) {
-  final cells = text.trim().split(_unescapedPipe);
-  if (cells.length > 1 && cells.first.isEmpty) cells.removeAt(0);
-  if (cells.length > 1 && cells.last.isEmpty) cells.removeLast();
-  return [for (final cell in cells) cell.replaceAll(r'\|', '|').trim()];
-}
 
 final _boldClause = RegExp(
   r'^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\*\*(D\d+)(?![\p{L}\p{N}_])',

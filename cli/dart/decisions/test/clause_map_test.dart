@@ -120,6 +120,26 @@ void main() {
       expect(clausesOf('**D1** a\n\n**D1** b\n'), ['D1', 'D1']);
     });
 
+    test('sections of one title are read as one outcome', () {
+      expect(
+        clausesOf(
+          '1. one\n\n## Notes\n\n7. seven\n\n'
+          '## Decision Outcome\n\n2. two\n',
+        ),
+        ['1', '2'],
+      );
+    });
+
+    test('a table directly above a thematic break is no heading', () {
+      expect(clausesOf('1. one\n\n| a | b |\n|---|---|\n---\n\n2. two\n'), [
+        '1',
+        '2',
+      ]);
+      // One delimiter cell under two header cells makes no table, so the
+      // paragraph is a heading and ends the section.
+      expect(clausesOf('1. one\n\na | b\n|---|\n---\n\n2. two\n'), ['1']);
+    });
+
     test('a CRLF body reads as its LF form', () {
       expect(clausesOf('1. one\n   1. nested\n2. two\n'), ['1', '2']);
       expect(
@@ -227,6 +247,29 @@ void main() {
         problems(
           '## Clause map\n\n${header}old-rule | 1 | carried | 1\n\n'
           'And:\n\n$header| old-rule | 2 | dropped | Gone. |\n',
+          target: '1. one\n2. two\n',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a thematic break directly below the table leaves it a table', () {
+      const row = '| old-rule | 1 | carried | 1 |\n';
+      for (final lead in ['', 'The map:\n']) {
+        expect(
+          problems('## Clause map\n\n$lead$header$row---\n\nText.\n'),
+          isEmpty,
+          reason: lead,
+        );
+      }
+    });
+
+    test('sections of one title are read as one map', () {
+      expect(
+        problems(
+          '## Clause map\n\n$header| old-rule | 1 | carried | 1 |\n\n'
+          '## Notes\n\nText.\n\n'
+          '## Clause map\n\n$header| old-rule | 2 | dropped | Gone. |\n',
           target: '1. one\n2. two\n',
         ),
         isEmpty,
