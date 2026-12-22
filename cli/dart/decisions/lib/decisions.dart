@@ -6,6 +6,7 @@
 library;
 
 export 'src/command.dart';
+export 'src/committed_text.dart';
 export 'src/doctor.dart';
 export 'src/doctor_command.dart';
 export 'src/entry.dart';
