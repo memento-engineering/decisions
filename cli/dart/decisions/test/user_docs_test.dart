@@ -381,6 +381,60 @@ ${forms[index]}''');
     });
   });
 
+  group('the consolidation row', () {
+    const slug =
+        'a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments';
+
+    test('the register holds the consolidation ruling and both backlinks', () {
+      const amended = [
+        'docket-triggers',
+        'retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text',
+      ];
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), '2026-12-22-$slug.md');
+      expect(ruling.status, 'accepted');
+      expect(ruling.decisionMakers, contains('Nico Spencer'));
+      expect(ruling.updates, unorderedEquals(amended));
+      for (final target in amended) {
+        expect(entries[target]!.status, 'accepted', reason: target);
+        expect(
+          entries[target]!.cachedUpdatedBy,
+          contains(slug),
+          reason: target,
+        );
+      }
+    });
+
+    test('SPEC.md names the consolidation row and that it fires no docket', () {
+      final docket = _folded(
+        _section(
+          File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+          'The docket',
+        ),
+      );
+      const path = 'docs/decisions/2026-12-22-$slug.md';
+      for (final clause in [
+        '**A docket that fires also carries consolidation rows.**',
+        'five or more entries in force amend',
+        'it fires no docket',
+        'An amendment in another register counts toward the five, and this '
+            'docket never retires it',
+        'Nothing is retired before the owner accepts the row',
+        '[$slug]($path)',
+      ]) {
+        expect(docket, contains(clause));
+      }
+      expect(File(p.join(_repoRoot, path)).existsSync(), isTrue);
+    });
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema =
         jsonDecode(

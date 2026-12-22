@@ -212,6 +212,9 @@ one.
 A docket fires when ANY row fires. It does NOT fire on the calendar, on bead
 closes, on landings, or on register size alone below the growth threshold.
 
+A docket that fires also lists consolidation candidates (step 4). A candidate is
+not a signal: it fires no docket, and no docket is held for one alone.
+
 A `retired.body-present` diagnostic is not a contradiction. That entry's force
 is already ruled and only its text is left over, so it fires no docket and takes
 no row: cut it with the `decisions prune` command the diagnostic names.
@@ -225,9 +228,9 @@ If no row fires, say so, hold no docket, and write nothing.
 
 ### 4. Build the worksheet
 
-One row per decision needing a force change, and nothing else. Bound the
-reading: open only entries the signals named, at most one per row, resolved by
-the slug the index already returned.
+One row per decision needing a force change, one per consolidation candidate,
+and nothing else. Bound the reading: open only entries the signals named, at
+most one per row, resolved by the slug the index already returned.
 
 ```sh
 grep -Erl --include='*.md' '^[[:space:]]*slug:[[:space:]]*<slug>[[:space:]]*$' '<originPath>'
@@ -236,17 +239,116 @@ grep -Erl --include='*.md' '^[[:space:]]*slug:[[:space:]]*<slug>[[:space:]]*$' '
 Quote at most one sentence per entry, the first of its `## Decision Outcome`.
 Never paste an entry body, and never open an entry no signal named.
 
+For a consolidation row only, this reading bound does not hold for the drafter
+and the second agent: each reads the original and every amendment in its group
+in full. The worksheet still quotes no entry body.
+
 | row class | signal | proposed disposition | what accepting runs |
 |---|---|---|---|
 | pending force request | 2 | the force operation the request already authored | the force command alone, against the already-recorded successor |
 | contradiction | 1 | a new disposition entry authoring the resolving edge, then its force operation | `decide`, then the force command |
 | citation pressure | 3 | affirm, unless the reading shows a real tension | nothing; the docket entry records the affirmation |
 | growth | 4 | affirm, or a new disposition entry where a new entry should have carried an edge | nothing, or `decide` then the force command |
+| consolidation | none (listed at 5 amendments) | `consolidate into <slug>`: one new entry that restates the current rule and retires what it absorbs | `decide`, a commit, then the force commands in the consolidation order of step 5 |
 
 A docket NEVER edits an authored field. `obsoletes`, `updates`, `spec`, `slug`,
 `bead` and `legacy-id` are written by their author once, and `surfaces` changes
 only through `decisions resurface` after a move, never at a docket; a ruling
 that changes the graph records a new entry and runs a force command.
+
+#### Consolidation rows
+
+An entry in force keeps the clauses that later entries amended, so a reader has
+to open the entry and every amendment to know the rule. Every docket that fires
+carries one row for each such entry at the threshold, and the row proposes one
+new entry that restates it
+(`decisions#a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments`).
+
+**The candidate** is an entry in force of the register under docket that five or
+more entries in force amend. Count the entries its `updated-by` names that are
+themselves in force. An amendment in another register counts toward the five. One
+the roster cannot resolve is not counted, because its force cannot be read.
+
+The index carries authored edges, not `updated-by`, so find candidates in two
+steps. From `index.json`, take each `accepted` decision of this register that
+five or more `accepted` decisions name in a resolved `updates` edge. Then have
+the CLI read the amendments in force of each one:
+
+```sh
+decisions clauses <slug> --register "$docket_register" --json
+```
+
+The distinct `source` values of its `rows`, less its `target`, are the
+amendments in force: they give the count and the amending slugs. Without a
+station, name each other register you have with `--roster <register-path>`.
+
+The command refuses, with no rows, when it cannot read an amendment. Only then
+count by hand: read `updated-by` in the entry's front matter and count the names
+whose `status` in the index is `accepted`.
+
+An authored edge that `updated-by` does not name yet is a pending force request,
+which is signal 2, and is not counted.
+
+**The group** is the original and every amendment in force its `updated-by`
+names. Each amendment has one of three fates:
+
+* **Shared: stays in force.** It also updates another entry in force, inside the
+  group or outside it, or an entry in force outside the group amends it.
+* **In another register: stays in force.** It is treated as shared, whatever else
+  it updates. This docket never retires it and runs no force command on it.
+* **Every other amendment: retired with the original.**
+
+When you decide what is shared, an edge end the roster cannot resolve counts as
+in force.
+
+**The new entry** restates the current rule, including what each amendment that
+stays in force says about the original. It authors:
+
+* one `obsoletes` edge to each entry it retires;
+* one `updates` edge to each amendment that stays in force;
+* one `updates` edge to each entry in force that the original itself updates, so
+  that those amendments do not lapse with it. Leave one out only when the clause
+  map drops every clause of the original that amends that entry.
+
+An edge to an entry of another register is written `<repo>#<slug>`. It is a
+pending force request there, and that register's own docket rules on it.
+
+**The draft.** One agent drafts the entry, starting from the clause list, as the
+table the command prints without `--json`:
+
+```sh
+decisions clauses <slug> --register "$docket_register"
+```
+
+The draft is a file in `$docket_scratch`, never in the register, until its row is
+accepted. It holds the title, the surfaces, the edges and the body, and the body
+holds the filled table under `## Clause map`. Keep every printed row exactly
+once: `decisions obsolete` refuses a map that misses a clause, and a committed
+map is not edited. Fill the last two columns like this:
+
+* A clause of an entry being retired is `carried`, naming the clause of the new
+  entry that restates it, or `dropped`, with the reason.
+* Every clause of an amendment that stays in force takes `stays`, whether or not
+  the new entry restates it, because its own entry goes on binding. When the new
+  entry restates it, `where or why` names the restating clause; otherwise the
+  cell is empty.
+
+**The second reading.** Give a second agent the originals and the draft, and not
+the drafter's reasoning. It checks that each `carried` clause still means the
+same, that each `stays` clause whose row names a restating clause is restated
+with the same meaning, and that each `dropped` clause has a true reason. Its
+findings go in the row's `argument` column.
+
+**An amendment that cannot be resolved.** `decisions clauses` then prints no rows
+and names the amendment on standard error. When the hand count still reaches
+five, the entry keeps its row. Make no draft. The row's `argument` names the
+unresolved amendment, its disposition carries the slug a later draft would take,
+and the row is `deferred` without a ruling.
+
+Nothing is retired before the owner accepts the row. When the row is rejected or
+deferred, the draft goes with `$docket_scratch`, and a later docket drafts afresh.
+
+#### Present the worksheet
 
 Present the worksheet as one table with exactly these columns, then STOP and
 ask:
@@ -257,7 +359,13 @@ ask:
 plus `file`, or the index field, that produced the row, never a paraphrase.
 `argument` is one sentence: which way the tension resolves and why.
 `proposed disposition` is exactly one of `obsolete by <slug>`,
-`update by <slug>`, `vacate with <slug>`, `reject` or `affirm`.
+`update by <slug>`, `vacate with <slug>`, `consolidate into <slug>`, `reject` or
+`affirm`.
+
+For a consolidation row, `signal` is `none (listed at 5 amendments)` and
+`evidence` is the count and the amending slugs, nothing else. For a consolidation
+row only, `argument` holds more than its one sentence: after it come the path of
+the draft and the second agent's findings, or `no findings`.
 
 The human rules per row, `accept <n>` or `reject <n>`. There is no default and
 no batch accept. A row left unruled is `deferred` and carried to the next
@@ -267,7 +375,8 @@ docket.
 
 Apply pending-force-request rows first, oldest request entry first; then
 contradiction and new-decision rows one at a time, each entry written and its
-force command run before the next row begins.
+force command run before the next row begins; then consolidation rows, after
+every other accepted row.
 
 ```sh
 decisions obsolete <target-slug> --by <successor-slug> --register "$docket_register" --repo-root .
@@ -298,6 +407,10 @@ transiently dirty by exactly the target's `force.*` rules; that is why they are
 one act. Do not stop at `decide`'s closing lint until the paired force command
 has run.
 
+For a consolidation row only, the new entry authors more than one edge: one
+`obsoletes` edge to each entry it retires and one `updates` edge to each entry
+that step 4 names.
+
 Every force command lints the full candidate register exactly once, but refuses
 only non-exempt diagnostics on the entries the operation touches: its target or
 successor. A refusal names each dirty touched entry by its original
@@ -309,6 +422,32 @@ The target slug is positional. `obsolete` and `update` take the successor with
 `--by`; `vacate` takes it with `--successor`. When a docket has multiple authored
 force requests, apply them one row at a time in the order above, then lint after
 the final row. Never hand-edit a force cache to settle a row.
+
+#### The consolidation order
+
+Apply accepted consolidation rows one at a time. If an earlier row retired or
+amended the original or one of its amendments, or added an amendment to the
+original, the draft no longer covers the group. If an earlier row retired any
+other entry the draft updates, the draft amends an entry that is out of force,
+and `decisions update` refuses it after the group is already cut. In either case
+mark the row `deferred`, record nothing for it and leave it to the next docket.
+Otherwise:
+
+1. Record the draft with the `decide` skill, with the owner in `decision-makers`,
+   and commit it. Run its `next:` lines in the order below, not as printed, and
+   leave out each one for another register.
+2. Run `decisions obsolete` on the original first, while its amendments' texts can
+   still be read.
+3. Run `decisions obsolete` on each amendment to be retired.
+4. Run `decisions update` on each shared amendment of this register.
+5. Run `decisions update` on each other entry of this register that the new entry
+   updates because the original did.
+
+Run no force command on an entry of another register.
+
+Without a station, give each of these commands the `--roster <register-path>`
+options that `decisions clauses` took. `decisions obsolete` reads the original's
+amendments again to check the clause map, and refuses when it cannot read one.
 
 ### 6. Record the docket's own entry, last, and validate
 
@@ -351,7 +490,7 @@ which were unavailable.}
 
 | row | decision | signal | disposition | ruling |
 |---|---|---|---|---|
-| {n} | {repo#slug} | {1-4} | {the proposed disposition} | {accepted, rejected or deferred} |
+| {n} | {repo#slug} | {1-4, or none (listed at 5 amendments)} | {the proposed disposition} | {accepted, rejected or deferred} |
 
 {One sentence per accepted row: the argument the human ruled on.}
 
