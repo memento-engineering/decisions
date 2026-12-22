@@ -6,10 +6,12 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/committed_text.dart';
+
 void main() {
   late Directory sandbox;
   late Directory register;
-  const service = DecisionMutationService();
+  const service = DecisionMutationService(committedText: WorkingTreeText());
   const linter = DecisionLintService();
 
   setUp(() {
@@ -415,15 +417,17 @@ void main() {
     }
   });
 
-  test('obsolete changes only its force cache and leaves lint clean', () {
+  test('obsolete writes its force cache and the stub, and leaves lint '
+      'clean', () {
     final target = _writeEntry(register, day: 1, slug: 'old-rule');
-    _writeEntry(
+    final replacement = _writeEntry(
       register,
       day: 2,
       slug: 'replacement',
       obsoletes: const ['old-rule'],
     );
-    final bodyBefore = _bodyBytes(target);
+    final frontMatterBefore = _frontMatter(target);
+    final replacementBefore = replacement.readAsBytesSync();
     final authoredBefore = _authored(parseEntry(target.path));
 
     expect(parseEntry(target.path).status, 'accepted');
@@ -438,8 +442,23 @@ void main() {
     expect(changed.status, 'superseded by replacement');
     expect(changed.cachedObsoletedBy, 'replacement');
     expect(changed.cachedUpdatedBy, isEmpty);
-    expect(_bodyBytes(target), orderedEquals(bodyBefore));
+    expect(
+      _frontMatter(target),
+      frontMatterBefore
+          .replaceFirst('status: accepted', 'status: superseded by replacement')
+          .replaceFirst('obsoleted-by: null', 'obsoleted-by: replacement'),
+    );
+    expect(
+      _body(target),
+      '\n'
+      '# Retired: superseded by replacement\n'
+      '\n'
+      'Not in force. Read replacement instead.\n'
+      'Original text: '
+      '`git log -p -- docs/decisions/2026-01-01-old-rule.md`\n',
+    );
     expect(_authored(changed), authoredBefore);
+    expect(replacement.readAsBytesSync(), orderedEquals(replacementBefore));
     _expectClean(linter, register);
   });
 
@@ -543,10 +562,8 @@ void main() {
       slug: 'no-rule-governs',
       surface: 'roster:CLAUDE.md',
     );
-    final obsoleteBodyBefore = _bodyBytes(obsoleteTarget);
     final obsoleteAuthoredBefore = _authored(parseEntry(obsoleteTarget.path));
     final replacementBefore = replacement.readAsBytesSync();
-    final vacateBodyBefore = _bodyBytes(vacateTarget);
     final vacateAuthoredBefore = _authored(parseEntry(vacateTarget.path));
     final vacateSuccessorBefore = vacateSuccessor.readAsBytesSync();
 
@@ -567,7 +584,7 @@ void main() {
     expect(obsoleted.status, 'superseded by replacement');
     expect(obsoleted.cachedObsoletedBy, 'replacement');
     expect(obsoleted.cachedUpdatedBy, isEmpty);
-    expect(_bodyBytes(obsoleteTarget), orderedEquals(obsoleteBodyBefore));
+    expect(isRetiredStub(obsoleted), isTrue);
     expect(_authored(obsoleted), obsoleteAuthoredBefore);
     expect(replacement.readAsBytesSync(), orderedEquals(replacementBefore));
 
@@ -575,7 +592,7 @@ void main() {
     expect(vacated.status, 'deprecated');
     expect(vacated.cachedObsoletedBy, isNull);
     expect(vacated.cachedUpdatedBy, isEmpty);
-    expect(_bodyBytes(vacateTarget), orderedEquals(vacateBodyBefore));
+    expect(isRetiredStub(vacated), isTrue);
     expect(_authored(vacated), vacateAuthoredBefore);
     expect(
       vacateSuccessor.readAsBytesSync(),
@@ -1131,43 +1148,227 @@ void main() {
     },
   );
 
-  test('vacate preserves update cache and leaves lint clean', () {
-    final target = _writeEntry(
-      register,
-      day: 1,
-      slug: 'withdrawn-rule',
-      updatedBy: const ['prior-amendment'],
-    );
+  test(
+    'vacate preserves update cache, writes the stub, and leaves lint clean',
+    () {
+      final target = _writeEntry(
+        register,
+        day: 1,
+        slug: 'withdrawn-rule',
+        updatedBy: const ['prior-amendment'],
+      );
+      _writeEntry(
+        register,
+        day: 2,
+        slug: 'prior-amendment',
+        updates: const ['withdrawn-rule'],
+      );
+      _writeEntry(
+        register,
+        day: 3,
+        slug: 'no-rule-governs',
+        body: 'No rule governs the withdrawn surface.',
+      );
+      final frontMatterBefore = _frontMatter(target);
+      final authoredBefore = _authored(parseEntry(target.path));
+      _expectClean(linter, register);
+
+      service.vacate(
+        registerPath: register.path,
+        repoRoot: '.',
+        target: 'withdrawn-rule',
+        successor: 'no-rule-governs',
+      );
+
+      final changed = parseEntry(target.path);
+      expect(changed.status, 'deprecated');
+      expect(changed.cachedObsoletedBy, isNull);
+      expect(changed.cachedUpdatedBy, ['prior-amendment']);
+      expect(
+        _frontMatter(target),
+        frontMatterBefore.replaceFirst(
+          'status: accepted',
+          'status: deprecated',
+        ),
+      );
+      expect(
+        _body(target),
+        '\n'
+        '# Retired: vacated\n'
+        '\n'
+        'Not in force. Read no-rule-governs instead.\n'
+        'Original text: '
+        '`git log -p -- docs/decisions/2026-01-01-withdrawn-rule.md`\n',
+      );
+      expect(_authored(changed), authoredBefore);
+      _expectClean(linter, register);
+    },
+  );
+
+  test('update never reads committed text', () {
+    final target = _writeEntry(register, day: 1, slug: 'base-rule');
     _writeEntry(
       register,
       day: 2,
-      slug: 'prior-amendment',
-      updates: const ['withdrawn-rule'],
+      slug: 'amendment',
+      updates: const ['base-rule'],
     );
-    _writeEntry(
-      register,
-      day: 3,
-      slug: 'no-rule-governs',
-      body: 'No rule governs the withdrawn surface.',
+    final before = target.readAsStringSync();
+
+    const DecisionMutationService(committedText: NoGitRead()).update(
+      registerPath: register.path,
+      repoRoot: sandbox.path,
+      target: 'base-rule',
+      successor: 'amendment',
     );
-    final bodyBefore = _bodyBytes(target);
-    final authoredBefore = _authored(parseEntry(target.path));
-    _expectClean(linter, register);
+
+    expect(
+      target.readAsStringSync(),
+      before.replaceFirst('updated-by: []', 'updated-by:\n    - amendment'),
+    );
+  });
+
+  test('a CRLF entry is cut to a CRLF stub', () {
+    final target = _writeEntry(register, day: 1, slug: 'withdrawn-rule');
+    target.writeAsStringSync(
+      target.readAsStringSync().replaceAll('\n', '\r\n'),
+    );
+    _writeEntry(register, day: 2, slug: 'no-rule-governs');
 
     service.vacate(
       registerPath: register.path,
-      repoRoot: '.',
+      repoRoot: sandbox.path,
       target: 'withdrawn-rule',
       successor: 'no-rule-governs',
     );
 
-    final changed = parseEntry(target.path);
-    expect(changed.status, 'deprecated');
-    expect(changed.cachedObsoletedBy, isNull);
-    expect(changed.cachedUpdatedBy, ['prior-amendment']);
-    expect(_bodyBytes(target), orderedEquals(bodyBefore));
-    expect(_authored(changed), authoredBefore);
+    final text = target.readAsStringSync();
+    expect(text.replaceAll('\r\n', ''), isNot(contains('\n')));
+    expect(isRetiredStub(parseEntry(target.path)), isTrue);
     _expectClean(linter, register);
+  });
+
+  test('a path the stub cannot name is refused without writing', () {
+    final target = _writeEntry(register, day: 1, slug: 'withdrawn-rule');
+    _writeEntry(register, day: 2, slug: 'no-rule-governs');
+    final before = target.readAsBytesSync();
+
+    expect(
+      () =>
+          const DecisionMutationService(committedText: _BacktickPath()).vacate(
+            registerPath: register.path,
+            repoRoot: sandbox.path,
+            target: 'withdrawn-rule',
+            successor: 'no-rule-governs',
+          ),
+      throwsA(
+        isA<DecisionMutationException>().having(
+          (error) => error.message,
+          'message',
+          contains('holds a backtick or a newline'),
+        ),
+      ),
+    );
+    expect(target.readAsBytesSync(), orderedEquals(before));
+  });
+
+  group('the text a force verb cuts must be committed', () {
+    const verbs = {'obsolete': '--by', 'vacate': '--successor'};
+    late File target;
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      target = _writeEntry(register, day: 1, slug: 'old-rule');
+      _writeEntry(
+        register,
+        day: 2,
+        slug: 'replacement',
+        obsoletes: const ['old-rule'],
+      );
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    Future<int> run(String verb) =>
+        DecisionsCommandRunner(output: output, error: error).run([
+          verb,
+          'old-rule',
+          verbs[verb]!,
+          'replacement',
+          '--register',
+          register.path,
+          '--repo-root',
+          sandbox.path,
+        ]);
+
+    /// Vacating a target another entry obsoletes leaves its cache wrong, so
+    /// a vacate runs against a successor with no edge.
+    void prepare(String verb) {
+      if (verb == 'vacate') _writeEntry(register, day: 2, slug: 'replacement');
+    }
+
+    final refusals = <String, void Function()>{
+      'an edited body': () {
+        initRepository(sandbox);
+        commitAll(sandbox);
+        target.writeAsStringSync(
+          '${target.readAsStringSync()}\nA later thought.\n',
+        );
+      },
+      'an untracked target': () {
+        initRepository(sandbox);
+        final text = target.readAsStringSync();
+        target.deleteSync();
+        commitAll(sandbox);
+        target.writeAsStringSync(text);
+      },
+      'no work tree': () {},
+    };
+    for (final verb in verbs.keys) {
+      for (final MapEntry(key: name, value: arrange) in refusals.entries) {
+        test('$verb refuses $name, writing nothing', () async {
+          prepare(verb);
+          arrange();
+          final before = _registerBytes(register);
+
+          expect(await run(verb), 1);
+
+          expect(output.toString(), isEmpty);
+          expect(
+            error.toString(),
+            'error: the text of old-rule is not committed at HEAD as it '
+            'stands; commit ${target.path} first\n',
+          );
+          expect(_registerBytes(register), before);
+        });
+      }
+
+      test('$verb accepts uncommitted front matter', () async {
+        prepare(verb);
+        initRepository(sandbox);
+        commitAll(sandbox);
+        target.writeAsStringSync(
+          target.readAsStringSync().replaceFirst(
+            '[fixture]',
+            '[fixture, nico]',
+          ),
+        );
+
+        expect(await run(verb), 0, reason: error.toString());
+
+        expect(output.toString(), '$verb old-rule: clean\n');
+        expect(error.toString(), isEmpty);
+        final changed = parseEntry(target.path);
+        expect(isRetiredStub(changed), isTrue);
+        expect(changed.decisionMakers, ['fixture', 'nico']);
+        expect(
+          _body(target),
+          contains('`git log -p -- docs/decisions/2026-01-01-old-rule.md`'),
+        );
+        _expectClean(linter, register);
+      });
+    }
   });
 
   test(
@@ -1278,6 +1479,7 @@ void main() {
       output: output,
       error: error,
       registerPaths: () => [reg],
+      committedText: const WorkingTreeText(),
     ).run(args);
 
     List<String> force(String verb, String option, String successor) => [
@@ -1549,13 +1751,25 @@ $body
 
 String _yamlList(List<String> values) => '[${values.join(', ')}]';
 
-List<int> _bodyBytes(File file) {
-  final source = file.readAsStringSync();
-  final match = RegExp(
-    r'^---\r?\n.*?\r?\n---\r?\n',
-    dotAll: true,
-  ).firstMatch(source)!;
-  return utf8.encode(source.substring(match.end));
+final _frontMatterPattern = RegExp(r'^---\r?\n.*?\r?\n---\r?\n', dotAll: true);
+
+String _frontMatter(File file) =>
+    _frontMatterPattern.stringMatch(file.readAsStringSync())!;
+
+String _body(File file) =>
+    file.readAsStringSync().substring(_frontMatter(file).length);
+
+List<int> _bodyBytes(File file) => utf8.encode(_body(file));
+
+/// Answers with a path no stub can carry.
+final class _BacktickPath implements CommittedTextReader {
+  const _BacktickPath();
+
+  @override
+  CommittedText? read(String file) => CommittedText(
+    text: File(file).readAsStringSync(),
+    path: 'docs/`decisions`/entry.md',
+  );
 }
 
 Map<String, Object?> _authored(DecisionEntry entry) => {

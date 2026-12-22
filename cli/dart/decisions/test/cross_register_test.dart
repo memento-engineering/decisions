@@ -5,6 +5,8 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/committed_text.dart';
+
 /// A roster assembled in memory, with no register directory behind it.
 final class FakeDecisionRoster implements DecisionRoster {
   FakeDecisionRoster(Iterable<DecisionRegisterSnapshot> registers)
@@ -213,7 +215,10 @@ void main() {
         _foreignEntry(slug: 'y', obsoletes: const ['alpha#x']),
       ]);
 
-      DecisionMutationService(roster: roster).obsolete(
+      DecisionMutationService(
+        roster: roster,
+        committedText: const WorkingTreeText(),
+      ).obsolete(
         registerPath: register.path,
         repoRoot: p.join(sandbox.path, 'alpha'),
         target: 'x',
@@ -223,6 +228,9 @@ void main() {
       final changed = parseEntry(target.path);
       expect(changed.status, 'superseded by bravo#y');
       expect(changed.cachedObsoletedBy, 'bravo#y');
+      expect(changed.body, startsWith('# Retired: superseded by bravo#y\n'));
+      expect(changed.body, contains('Read bravo#y instead.'));
+      expect(isRetiredStub(changed), isTrue);
       expect(
         DecisionLintService(roster: roster)
             .lint(
@@ -238,14 +246,51 @@ void main() {
       final target = _writeEntry(register, slug: 'x');
       final roster = rosterOfBravo([_foreignEntry(slug: 'y')]);
 
-      DecisionMutationService(roster: roster).vacate(
+      DecisionMutationService(
+        roster: roster,
+        committedText: const WorkingTreeText(),
+      ).vacate(
         registerPath: register.path,
         repoRoot: p.join(sandbox.path, 'alpha'),
         target: 'x',
         successor: 'bravo#y',
       );
 
-      expect(parseEntry(target.path).status, 'deprecated');
+      final changed = parseEntry(target.path);
+      expect(changed.status, 'deprecated');
+      expect(changed.body, startsWith('# Retired: vacated\n'));
+      expect(changed.body, contains('Read bravo#y instead.'));
+      expect(isRetiredStub(changed), isTrue);
+    });
+
+    test('a successor named by its legacy id refuses without writing', () {
+      final target = _writeEntry(register, slug: 'x');
+      final before = target.readAsBytesSync();
+      final roster = rosterOfBravo([
+        _foreignEntry(slug: 'y', legacyId: 'A7', obsoletes: const ['alpha#x']),
+      ]);
+
+      expect(
+        () =>
+            DecisionMutationService(
+              roster: roster,
+              committedText: const WorkingTreeText(),
+            ).vacate(
+              registerPath: register.path,
+              repoRoot: p.join(sandbox.path, 'alpha'),
+              target: 'x',
+              successor: 'bravo#A7',
+            ),
+        throwsA(
+          isA<DecisionMutationException>().having(
+            (error) => error.message,
+            'message',
+            'successor "bravo#A7" cannot be named in a stub; name it by its '
+                'slug, or as <repo>#<slug>',
+          ),
+        ),
+      );
+      expect(target.readAsBytesSync(), orderedEquals(before));
     });
 
     test('a qualified successor outside the roster refuses without '
@@ -405,6 +450,7 @@ void main() {
 
 DecisionEntry _foreignEntry({
   required String slug,
+  String? legacyId,
   List<String> obsoletes = const [],
   List<String> updates = const [],
 }) => DecisionEntry(
@@ -420,7 +466,7 @@ DecisionEntry _foreignEntry({
   cachedObsoletedBy: null,
   cachedUpdatedBy: const [],
   bead: null,
-  legacyId: null,
+  legacyId: legacyId,
   decisionMakers: const ['fixture'],
 );
 

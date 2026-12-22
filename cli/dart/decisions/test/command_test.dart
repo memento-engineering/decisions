@@ -377,6 +377,11 @@ void main() {
       expect(help, contains('with the reason on stderr'));
       expect(help, contains('a missing target or --'));
       expect(help, contains('is a refusal, not a usage error'));
+      final cuts = stringContainsInOrder([
+        'title and body are replaced by a stub naming the successor',
+        'text must be committed at HEAD first',
+      ]);
+      expect(help, verb == 'update' ? isNot(cuts) : cuts);
     }
   });
 }

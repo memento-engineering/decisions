@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:decisions/decisions.dart';
@@ -195,7 +194,7 @@ void main() {
     final watchAllowed = docket.entry('watch-allowed', day: 2);
     final staleTarget = docket.entry('stale-target', day: 3);
     docket.entry('force-request', day: 4, obsoletes: const ['stale-target']);
-    const service = DecisionMutationService();
+    const service = DecisionMutationService(committedText: _WorkingTreeText());
 
     service.obsolete(
       registerPath: docket.register.path,
@@ -265,13 +264,11 @@ void main() {
       day: 4,
       obsoletes: const ['target-two'],
     );
-    final targetOneBodyBefore = _bodyBytes(targetOne);
     final targetOneAuthoredBefore = _authored(parseEntry(targetOne.path));
     final requestOneBefore = requestOne.readAsBytesSync();
-    final targetTwoBodyBefore = _bodyBytes(targetTwo);
     final targetTwoAuthoredBefore = _authored(parseEntry(targetTwo.path));
     final requestTwoBefore = requestTwo.readAsBytesSync();
-    const service = DecisionMutationService();
+    const service = DecisionMutationService(committedText: _WorkingTreeText());
 
     service.obsolete(
       registerPath: docket.register.path,
@@ -289,14 +286,14 @@ void main() {
     final settledOne = parseEntry(targetOne.path);
     expect(settledOne.status, 'superseded by request-one');
     expect(settledOne.cachedObsoletedBy, 'request-one');
-    expect(_bodyBytes(targetOne), orderedEquals(targetOneBodyBefore));
+    expect(isRetiredStub(settledOne), isTrue);
     expect(_authored(settledOne), targetOneAuthoredBefore);
     expect(requestOne.readAsBytesSync(), orderedEquals(requestOneBefore));
 
     final settledTwo = parseEntry(targetTwo.path);
     expect(settledTwo.status, 'superseded by request-two');
     expect(settledTwo.cachedObsoletedBy, 'request-two');
-    expect(_bodyBytes(targetTwo), orderedEquals(targetTwoBodyBefore));
+    expect(isRetiredStub(settledTwo), isTrue);
     expect(_authored(settledTwo), targetTwoAuthoredBefore);
     expect(requestTwo.readAsBytesSync(), orderedEquals(requestTwoBefore));
 
@@ -360,13 +357,15 @@ void main() {
   });
 }
 
-List<int> _bodyBytes(File file) {
-  final source = file.readAsStringSync();
-  final match = RegExp(
-    r'^---\r?\n.*?\r?\n---\r?\n',
-    dotAll: true,
-  ).firstMatch(source)!;
-  return utf8.encode(source.substring(match.end));
+/// Answers with each file as it stands, as if it had just been committed.
+final class _WorkingTreeText implements CommittedTextReader {
+  const _WorkingTreeText();
+
+  @override
+  CommittedText? read(String file) => CommittedText(
+    text: File(file).readAsStringSync(),
+    path: 'docs/decisions/${p.basename(file)}',
+  );
 }
 
 Map<String, Object?> _authored(DecisionEntry entry) => {

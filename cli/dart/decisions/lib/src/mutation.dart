@@ -5,10 +5,12 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'committed_text.dart';
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
 import 'register_union.dart';
+import 'retired_stub.dart';
 
 /// Cache-writing operations over an existing decision register.
 ///
@@ -16,6 +18,10 @@ import 'register_union.dart';
 /// lives in another register of the roster.
 abstract interface class DecisionMutator {
   /// Marks [target] as entirely replaced by [successor].
+  ///
+  /// Writes the superseded status and the back-edge, and replaces the title
+  /// and body with the stub that names [successor]. Refuses when the text it
+  /// would cut is not committed.
   void obsolete({
     required String registerPath,
     required String repoRoot,
@@ -24,6 +30,8 @@ abstract interface class DecisionMutator {
   });
 
   /// Records [successor] as an amendment while [target] remains accepted.
+  ///
+  /// Writes the back-edge only; the title and body stay.
   void update({
     required String registerPath,
     required String repoRoot,
@@ -32,6 +40,10 @@ abstract interface class DecisionMutator {
   });
 
   /// Withdraws [target] after a concrete [successor] entry has been recorded.
+  ///
+  /// Writes the `deprecated` status, and replaces the title and body with the
+  /// stub, which is the one place a vacated entry names [successor]. Refuses
+  /// when the text it would cut is not committed.
   void vacate({
     required String registerPath,
     required String repoRoot,
@@ -60,26 +72,25 @@ final class DecisionMutationService implements DecisionMutator {
   /// otherwise by a linter over the same [roster], so the mutation and the
   /// check never disagree about which registers are visible. The register is
   /// read, and the default linter parses the candidate, under the register's
-  /// limit in [slugLimits].
+  /// limit in [slugLimits]. [committedText] answers whether the text an
+  /// operation would cut is committed.
   const DecisionMutationService({
     DecisionLinter? linter,
     DecisionRoster roster = const DecisionRegisterRoster.empty(),
     DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+    CommittedTextReader committedText = const GitCommittedTextReader(),
   }) : _linter = linter,
        _roster = roster,
-       _slugLimits = slugLimits;
+       _slugLimits = slugLimits,
+       _committedText = committedText;
 
   final DecisionLinter? _linter;
   final DecisionRoster _roster;
   final DecisionSlugLimits _slugLimits;
+  final CommittedTextReader _committedText;
 
   DecisionLinter get _candidateLinter =>
       _linter ?? DecisionLintService(roster: _roster, slugLimits: _slugLimits);
-
-  static final _frontMatter = RegExp(
-    r'^---(\r?\n)(.*?)(\r?\n)---(\r?\n)',
-    dotAll: true,
-  );
 
   @override
   void obsolete({
@@ -102,13 +113,11 @@ final class DecisionMutationService implements DecisionMutator {
       );
     }
 
+    final status = '$supersededStatusPrefix${context.successorReference}';
     final candidate = _rewriteCache(
-      File(context.target.file).readAsStringSync(),
+      _cutToStub(context.target, status: status, committedText: _committedText),
       [
-        (
-          path: <Object>['status'],
-          value: 'superseded by ${context.successorReference}',
-        ),
+        (path: <Object>['status'], value: status),
         (
           path: <Object>['register', 'obsoleted-by'],
           value: context.successorReference,
@@ -169,10 +178,16 @@ final class DecisionMutationService implements DecisionMutator {
       target: target,
       successor: successor,
     );
+    const status = 'deprecated';
     final candidate = _rewriteCache(
-      File(context.target.file).readAsStringSync(),
+      _cutToStub(
+        context.target,
+        status: status,
+        successor: context.successorReference,
+        committedText: _committedText,
+      ),
       [
-        (path: <Object>['status'], value: 'deprecated'),
+        (path: <Object>['status'], value: status),
       ],
     );
     _commitCleanCandidate(
@@ -408,6 +423,65 @@ final class DecisionMutationService implements DecisionMutator {
   }
 }
 
+final _frontMatter = RegExp(r'^---(\r?\n)(.*?)(\r?\n)---(\r?\n)', dotAll: true);
+
+/// [entry]'s source with its title and body replaced by the stub for
+/// [status], and its front matter bytes kept.
+///
+/// [successor] is the one a vacated entry's stub names. The stub is written in
+/// the line ending the front matter uses. Refuses a text that git does not
+/// hold at `HEAD` as it stands: the front matter may differ, and so may line
+/// endings, which a checkout can convert.
+String _cutToStub(
+  DecisionEntry entry, {
+  required String status,
+  required CommittedTextReader committedText,
+  String? successor,
+}) {
+  final named = status.startsWith(supersededStatusPrefix)
+      ? status.substring(supersededStatusPrefix.length)
+      : successor;
+  if (named != null && !decisionReferencePattern.hasMatch(named)) {
+    throw DecisionMutationException(
+      'successor "$named" cannot be named in a stub; name it by its slug, '
+      'or as <repo>#<slug>',
+    );
+  }
+  final source = File(entry.file).readAsStringSync();
+  final match = _frontMatter.firstMatch(source);
+  if (match == null) {
+    throw const DecisionMutationException('entry has no YAML front matter');
+  }
+  final committed = committedText.read(entry.file);
+  final committedMatch = committed == null
+      ? null
+      : _frontMatter.firstMatch(committed.text);
+  if (committed == null ||
+      committedMatch == null ||
+      _withLf(committed.text.substring(committedMatch.end)) !=
+          _withLf(source.substring(match.end))) {
+    throw DecisionMutationException(
+      'the text of ${entry.slug} is not committed at HEAD as it stands; '
+      'commit ${entry.file} first',
+    );
+  }
+  if (committed.path.contains('`') || committed.path.contains('\n')) {
+    throw DecisionMutationException(
+      'the path of ${entry.slug} holds a backtick or a newline, which its '
+      'stub cannot name',
+    );
+  }
+  final stub = retiredStub(
+    status: status,
+    path: committed.path,
+    successor: successor,
+  );
+  final newline = match.group(1)!;
+  return source.substring(0, match.end) + '\n$stub'.replaceAll('\n', newline);
+}
+
+String _withLf(String text) => text.replaceAll('\r\n', '\n');
+
 /// Copies every entry file of [registerPath], in file order, into
 /// [candidateRegister], writing the text [replacements] holds for a file in
 /// place of its bytes.
@@ -568,7 +642,7 @@ final class DecisionResurfaceService {
     required String from,
     required String to,
   }) {
-    final match = DecisionMutationService._frontMatter.firstMatch(source);
+    final match = _frontMatter.firstMatch(source);
     if (match == null) {
       throw const DecisionMutationException('entry has no YAML front matter');
     }

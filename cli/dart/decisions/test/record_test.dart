@@ -4,6 +4,8 @@ import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/committed_text.dart';
+
 /// A roster assembled in memory, with no register directory behind it.
 final class FakeDecisionRoster implements DecisionRoster {
   FakeDecisionRoster(Iterable<DecisionRegisterSnapshot> registers)
@@ -420,7 +422,7 @@ void main() {
       'decisions update base-rule --by new-rule $where',
     ]);
 
-    const mutations = DecisionMutationService();
+    const mutations = DecisionMutationService(committedText: WorkingTreeText());
     for (final step in result.nextSteps) {
       final run = switch (step.kind) {
         DecisionEdgeKind.obsoletes => mutations.obsolete,
