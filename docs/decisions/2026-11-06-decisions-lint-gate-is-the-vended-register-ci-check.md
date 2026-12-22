@@ -21,6 +21,7 @@ register:
   obsoleted-by: null
   updated-by:
     - a-surface-must-resolve-only-on-an-entry-in-force
+    - retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text
   bead: "dec-6x7"
   legacy-id: null
 ---

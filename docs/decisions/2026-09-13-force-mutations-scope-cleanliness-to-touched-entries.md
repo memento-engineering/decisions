@@ -17,6 +17,7 @@ register:
     - the-decision-register
   obsoleted-by: null
   updated-by:
+    - retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text
     - successor-updated-by-dirt-does-not-block-force-mutation
   bead: dec-3g7
   legacy-id: null
