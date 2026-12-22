@@ -300,7 +300,9 @@ void main() {
       {
         'ruleId': DecisionLintRules.entrySchema,
         'file': _malformedEntry,
-        'message': 'invalid `slug`',
+        'message':
+            'invalid `slug`: 93 characters, over the limit of 80; '
+            '--max-slug-length <n> reads a register with longer slugs',
       },
     ]);
 
@@ -312,7 +314,11 @@ void main() {
     expect(output.toString(), contains('diagnostics: 1'));
     expect(
       output.toString(),
-      contains('$_malformedEntry: [entry.schema] invalid `slug`'),
+      contains(
+        '$_malformedEntry: [entry.schema] invalid `slug`: '
+        '93 characters, over the limit of 80; '
+        '--max-slug-length <n> reads a register with longer slugs\n',
+      ),
     );
   });
 
@@ -414,6 +420,9 @@ register:
         updates: _overlongSlug,
       );
       _write(register, 'clean-rule');
+      const slugMessage =
+          'invalid `slug`: 81 characters, over the limit of 80; '
+          '--max-slug-length <n> reads a register with longer slugs';
       final message = 'authored reference "$_overlongSlug" does not resolve';
 
       final bare = await _runCli(['index', register]);
@@ -425,7 +434,7 @@ register:
         '- alpha#amending-rule [accepted]',
         '- alpha#clean-rule [accepted]',
         'diagnostics: 2',
-        '- $overlong: [entry.schema] invalid `slug`',
+        '- $overlong: [entry.schema] $slugMessage',
         '- $source: [edge.dangling-local] $message',
       ]);
 
@@ -450,11 +459,7 @@ register:
       ]);
       expect(decisions.last['edges'], isEmpty);
       expect(decoded['diagnostics'], [
-        {
-          'ruleId': 'entry.schema',
-          'file': overlong,
-          'message': 'invalid `slug`',
-        },
+        {'ruleId': 'entry.schema', 'file': overlong, 'message': slugMessage},
         {'ruleId': 'edge.dangling-local', 'file': source, 'message': message},
       ]);
       expect(_indexSchema().validate(decoded).isValid, isTrue);

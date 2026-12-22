@@ -474,7 +474,8 @@ void main() {
       expect(unlimited['diagnostics'], hasLength(1));
       expect(
         ((unlimited['diagnostics']! as List).single as Map)['message'],
-        'invalid `slug`',
+        'invalid `slug`: 120 characters, over the limit of 80; '
+        '--max-slug-length <n> reads a register with longer slugs',
       );
     });
 
@@ -534,6 +535,84 @@ void main() {
         expect(output.toString(), isEmpty);
       });
     }
+  });
+
+  group('a slug over the limit', () {
+    final longSlug = '${'a' * 40}-${'b' * 40}';
+    late Directory sandbox;
+    late String root;
+    late String reg;
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      expect(longSlug, hasLength(81));
+      sandbox = Directory.systemTemp.createTempSync('decisions-over-limit-');
+      root = p.join(sandbox.path, 'long_repo');
+      reg = p.join(root, 'docs', 'decisions');
+      Directory(reg).createSync(recursive: true);
+      File(p.join(root, 'README.md')).writeAsStringSync('# fixture\n');
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    tearDown(() {
+      if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+    });
+
+    Future<int> run(List<String> args) => DecisionsCommandRunner(
+      output: output,
+      error: error,
+      registerPaths: () => [reg],
+    ).run(args);
+
+    test('names the length, the limit and the option for a slug over the '
+        'limit', () async {
+      _writeLongEntry(reg, longSlug);
+
+      expect(await run(['lint', reg, '--repo-root', root]), 1);
+      expect(
+        output.toString(),
+        contains(
+          '[entry.schema] invalid `slug`: 81 characters, over the limit of 80; '
+          '--max-slug-length <n> reads a register with longer slugs\n',
+        ),
+      );
+    });
+
+    test('reads the same slug under a limit of its own length', () async {
+      _writeLongEntry(reg, longSlug);
+
+      expect(
+        await run([
+          'lint',
+          reg,
+          '--repo-root',
+          root,
+          '--max-slug-length',
+          '81',
+        ]),
+        0,
+      );
+      expect(output.toString(), contains(': clean'));
+      expect(output.toString(), isNot(contains('entry.schema')));
+    });
+
+    test('a slug that is not kebab-case keeps its message at any length', () {
+      for (final slug in ['Not_Kebab', 'A' * 81]) {
+        _writeLongEntry(reg, slug);
+
+        final result = const DecisionLintService().lint(
+          registerPath: reg,
+          repoRoot: root,
+        );
+
+        expect(result.diagnostics.map((item) => (item.ruleId, item.message)), [
+          (DecisionLintRules.entrySchema, 'invalid `slug`'),
+        ], reason: slug);
+        File(p.join(reg, '2026-11-05-$slug.md')).deleteSync();
+      }
+    });
   });
 }
 

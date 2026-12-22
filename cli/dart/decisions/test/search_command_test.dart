@@ -204,7 +204,8 @@ void main() {
       expect(result.out, isNot(contains('[entry.schema]')));
       expect(result.out, isNot(contains('[edge.dangling-local]')));
       expect(const LineSplitter().convert(result.err), [
-        '$overlong: [entry.schema] invalid `slug`',
+        '$overlong: [entry.schema] invalid `slug`: 81 characters, over the limit of 80; '
+            '--max-slug-length <n> reads a register with longer slugs',
         '$source: [edge.dangling-local] authored reference "$_overlongSlug" '
             'does not resolve',
       ]);
