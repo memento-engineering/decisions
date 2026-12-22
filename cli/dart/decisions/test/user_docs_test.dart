@@ -205,6 +205,27 @@ void main() {
     }
   });
 
+  test('SPEC.md names the obsoletes cycle rule and that it is fatal', () {
+    final spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
+    final linting = _folded(_section(spec, 'Linting'));
+
+    expect(linting, contains('that no local `obsoletes` edges form a cycle'));
+    expect(
+      linting,
+      contains(
+        '`${DecisionLintRules.edgeObsoletesCycle}` reports every entry on a '
+        'cycle of local `obsoletes` edges',
+      ),
+    );
+    expect(
+      linting,
+      contains(
+        'so none of them is in force. It is fatal in plain lint and under '
+        '`--gate`',
+      ),
+    );
+  });
+
   group('the docs state what retiring an entry does', () {
     late String spec;
     late String template;
