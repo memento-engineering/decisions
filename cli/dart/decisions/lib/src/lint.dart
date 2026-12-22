@@ -59,6 +59,18 @@ final class DecisionLintDiagnostic {
     message: error.message,
   );
 
+  /// Creates the diagnostic for a local [reference], authored by the entry in
+  /// [file], that resolves to no entry: the same one in lint and in another
+  /// read-only consumer.
+  factory DecisionLintDiagnostic.danglingLocalEdge({
+    required String file,
+    required String reference,
+  }) => DecisionLintDiagnostic(
+    ruleId: DecisionLintRules.edgeDanglingLocal,
+    file: file,
+    message: 'authored reference "$reference" does not resolve',
+  );
+
   /// Orders diagnostics deterministically by file, rule id, then message.
   static int compare(
     DecisionLintDiagnostic left,
@@ -364,11 +376,9 @@ final class DecisionLintService implements DecisionLinter {
         if (targets.isEmpty) {
           graphIsSound = false;
           diagnostics.add(
-            _diagnostic(
-              entry,
-              root,
-              DecisionLintRules.edgeDanglingLocal,
-              'authored reference "$reference" does not resolve',
+            DecisionLintDiagnostic.danglingLocalEdge(
+              file: _display(entry.file, root),
+              reference: reference,
             ),
           );
         } else if (targets.length > 1) {

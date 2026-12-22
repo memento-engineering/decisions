@@ -164,7 +164,8 @@ final class DecisionIndex {
   /// All decisions in deterministic origin-register/slug order.
   final List<IndexedDecision> decisions;
 
-  /// Entries that could not be parsed, in deterministic file/rule/message order.
+  /// Entries that could not be parsed and local edges that do not resolve, in
+  /// deterministic file/rule/message order.
   final List<DecisionLintDiagnostic> diagnostics;
 
   /// Returns only decisions governing [rosterRelativePath].

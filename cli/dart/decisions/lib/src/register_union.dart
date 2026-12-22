@@ -130,8 +130,12 @@ final class DecisionRegisterUnion implements DecisionRoster {
   }) : registers = List<DecisionRegisterSnapshot>.unmodifiable(registers),
        diagnostics = List<DecisionLintDiagnostic>.unmodifiable(diagnostics);
 
-  /// Reads [registerPaths], retaining malformed-entry diagnostics while
-  /// refusing inputs that cannot form a supported, unambiguous union.
+  /// Reads [registerPaths], retaining a diagnostic for each malformed entry
+  /// and for each local edge that does not resolve, while refusing inputs that
+  /// cannot form a supported, unambiguous union.
+  ///
+  /// An entry that authors an unresolved local edge stays in the union, and
+  /// its graph keeps the edge in [DecisionGraph.pendingEdges].
   ///
   /// Each register is read under its own limit in [slugLimits].
   factory DecisionRegisterUnion.fromRegisterPaths(
@@ -177,7 +181,17 @@ final class DecisionRegisterUnion implements DecisionRoster {
       registersByName[name] = DecisionRegisterSnapshot._(
         originRegister: name,
         originPath: path,
-        graph: DecisionGraph(entries),
+        graph: DecisionGraph.reportingUnresolved(
+          entries,
+          onUnresolved: (source, reference) {
+            diagnostics.add(
+              DecisionLintDiagnostic.danglingLocalEdge(
+                file: source.file,
+                reference: reference,
+              ),
+            );
+          },
+        ),
       );
     }
 
@@ -199,7 +213,8 @@ final class DecisionRegisterUnion implements DecisionRoster {
   /// The same parsed registers, named for their snapshot role.
   List<DecisionRegisterSnapshot> get snapshots => registers;
 
-  /// Entries that could not be parsed, in deterministic file/rule/message order.
+  /// Entries that could not be parsed and local edges that do not resolve, in
+  /// deterministic file/rule/message order.
   final List<DecisionLintDiagnostic> diagnostics;
 
   /// Finds the register named [originRegister], or returns null when absent.
