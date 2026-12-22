@@ -427,8 +427,11 @@ the final row. Never hand-edit a force cache to settle a row.
 
 Apply accepted consolidation rows one at a time. If an earlier row retired or
 amended the original or one of its amendments, or added an amendment to the
-original, the draft no longer covers the group: mark the row `deferred` and leave
-it to the next docket. Otherwise:
+original, the draft no longer covers the group. If an earlier row retired any
+other entry the draft updates, the draft amends an entry that is out of force,
+and `decisions update` refuses it after the group is already cut. In either case
+mark the row `deferred`, record nothing for it and leave it to the next docket.
+Otherwise:
 
 1. Record the draft with the `decide` skill, with the owner in `decision-makers`,
    and commit it. Run its `next:` lines in the order below, not as printed, and
@@ -441,6 +444,10 @@ it to the next docket. Otherwise:
    updates because the original did.
 
 Run no force command on an entry of another register.
+
+Without a station, give each of these commands the `--roster <register-path>`
+options that `decisions clauses` took. `decisions obsolete` reads the original's
+amendments again to check the clause map, and refuses when it cannot read one.
 
 ### 6. Record the docket's own entry, last, and validate
 

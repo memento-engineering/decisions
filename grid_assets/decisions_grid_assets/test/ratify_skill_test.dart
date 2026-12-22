@@ -114,11 +114,102 @@ $body''');
     repoRoot: root.path,
   );
 
+  static const _service = DecisionMutationService(
+    committedText: _WorkingTreeText(),
+  );
+
+  void obsolete(String target, {required String by}) => _service.obsolete(
+    registerPath: register.path,
+    repoRoot: root.path,
+    target: target,
+    successor: by,
+  );
+
+  void update(String target, {required String by}) => _service.update(
+    registerPath: register.path,
+    repoRoot: root.path,
+    target: target,
+    successor: by,
+  );
+
   void dispose() {
     final temp = root.parent;
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   }
 }
+
+/// A candidate `rule` that updates `base`, with four amendments to retire and
+/// a shared one, `amend-five`, that also updates `other`.
+final class _ConsolidationGroup {
+  _ConsolidationGroup(this._docket)
+    : base = _docket.entry('base', day: 1, updatedBy: const ['rule']),
+      rule = _docket.entry(
+        'rule',
+        day: 3,
+        updates: const ['base'],
+        updatedBy: amendments,
+      ),
+      retiringFiles = [
+        for (final (index, slug) in retiring.indexed)
+          _docket.entry(slug, day: 4 + index, updates: const ['rule']),
+      ],
+      shared = _docket.entry(
+        'amend-five',
+        day: 8,
+        updates: const ['rule', 'other'],
+      ) {
+    _docket.entry('other', day: 2, updatedBy: const ['amend-five']);
+  }
+
+  static const retiring = [
+    'amend-one',
+    'amend-two',
+    'amend-three',
+    'amend-four',
+  ];
+  static const amendments = [...retiring, 'amend-five'];
+
+  final _Docket _docket;
+  final File base;
+  final File rule;
+  final List<File> retiringFiles;
+  final File shared;
+
+  /// Records `rule-restated`, whose clause map leaves out [unmapped].
+  void restate({String? unmapped}) {
+    final carried = [
+      for (final slug in ['rule', ...retiring])
+        if (slug != unmapped) '| $slug | outcome | carried | outcome |',
+    ];
+    _docket.entry(
+      'rule-restated',
+      day: 10,
+      obsoletes: const ['rule', ...retiring],
+      updates: const ['amend-five', 'base'],
+      decisionMakers: const ['nico', 'ratify'],
+      body:
+          '''
+## Decision Outcome
+
+The current rule, restated whole.
+
+## Clause map
+
+| source | clause | outcome | where or why |
+| --- | --- | --- | --- |
+${carried.join('\n')}
+| amend-five | outcome | stays | outcome |
+''',
+    );
+  }
+}
+
+/// A refused mutation whose message holds [text].
+Matcher _refusalNaming(String text) => isA<DecisionMutationException>().having(
+  (refusal) => refusal.message,
+  'message',
+  contains(text),
+);
 
 void main() {
   test('binds the worksheet to the four ratified docket signals', () {
@@ -394,6 +485,10 @@ void main() {
     expect(rows.map((row) => row.split('|')[1].trim()), ['1', '2', '3', '4']);
     expect(rows.where((row) => row.contains('consolidation')), isEmpty);
     expect(
+      _folded(_between(_worksheetHeading, _consolidationHeading)),
+      contains('one per consolidation candidate, and nothing else'),
+    );
+    expect(
       _folded(signals),
       contains('it fires no docket, and no docket is held for one alone'),
     );
@@ -413,9 +508,23 @@ void main() {
       'an entry in force of the register under docket that five or more '
           'entries in force amend',
       'An amendment in another register counts toward the five',
+      'One the roster cannot resolve is not counted, because its force cannot '
+          'be read',
       r'decisions clauses <slug> --register "$docket_register" --json',
+      'The distinct `source` values of its `rows`, less its `target`, are the '
+          'amendments in force',
       'Only then count by hand',
+      'An authored edge that `updated-by` does not name yet is a pending force '
+          'request, which is signal 2, and is not counted',
     ], within: section);
+    expect(
+      _between(
+        _recordHeading,
+        'The docket entry authors no edges; the disposition entries carry '
+        'them.',
+      ),
+      contains('| {1-4, or none (listed at 5 amendments)} |'),
+    );
 
     final present = _folded(_between(_presentHeading, _applyHeading));
     for (final clause in [
@@ -436,12 +545,17 @@ void main() {
       '**In another register: stays in force.**',
       'This docket never retires it and runs no force command on it',
       '**Every other amendment: retired with the original.**',
+      'When you decide what is shared, an edge end the roster cannot resolve '
+          'counts as in force',
       'one `obsoletes` edge to each entry it retires',
       'one `updates` edge to each amendment that stays in force',
       'one `updates` edge to each entry in force that the original itself '
           'updates',
       'Leave one out only when the clause map drops every clause of the '
           'original that amends that entry',
+      'An edge to an entry of another register is written `<repo>#<slug>`. It '
+          "is a pending force request there, and that register's own docket "
+          'rules on it',
     ], within: section);
   });
 
@@ -467,6 +581,8 @@ void main() {
       r'The draft is a file in `$docket_scratch`, never in the register, '
           'until its row is accepted',
       'the filled table under `## Clause map`',
+      'A clause of an entry being retired is `carried`, naming the clause of '
+          'the new entry that restates it, or `dropped`, with the reason',
       "Give a second agent the originals and the draft, and not the drafter's "
           'reasoning',
       'each `carried` clause still means the same',
@@ -475,6 +591,8 @@ void main() {
       'each `dropped` clause has a true reason',
       "Its findings go in the row's `argument` column",
       'Nothing is retired before the owner accepts the row',
+      r'the draft goes with `$docket_scratch`, and a later docket drafts '
+          'afresh',
     ], within: section.substring(draft));
   });
 
@@ -514,12 +632,18 @@ void main() {
       'mark the row `deferred`',
       'Record the draft with the `decide` skill, with the owner in '
           '`decision-makers`, and commit it',
-      'Run `decisions obsolete` on the original first',
+      'Run its `next:` lines in the order below, not as printed, and leave out '
+          'each one for another register',
+      "Run `decisions obsolete` on the original first, while its amendments' "
+          'texts can still be read',
       'Run `decisions obsolete` on each amendment to be retired',
       'Run `decisions update` on each shared amendment of this register',
       'Run `decisions update` on each other entry of this register that the '
           'new entry updates because the original did',
       'Run no force command on an entry of another register',
+      'Without a station, give each of these commands the '
+          '`--roster <register-path>` options that `decisions clauses` took',
+      'refuses when it cannot read one',
     ], within: _folded(_between(_orderHeading, _recordHeading)));
   });
 
@@ -540,45 +664,7 @@ void main() {
   test('the consolidation order ends with a clean register', () {
     final docket = _Docket();
     addTearDown(docket.dispose);
-    const retiring = ['amend-one', 'amend-two', 'amend-three', 'amend-four'];
-    const amendments = [...retiring, 'amend-five'];
-    final base = docket.entry('base', day: 1, updatedBy: const ['rule']);
-    docket.entry('other', day: 2, updatedBy: const ['amend-five']);
-    final retired = [
-      docket.entry(
-        'rule',
-        day: 3,
-        updates: const ['base'],
-        updatedBy: amendments,
-      ),
-      for (final (index, slug) in retiring.indexed)
-        docket.entry(slug, day: 4 + index, updates: const ['rule']),
-    ];
-    final shared = docket.entry(
-      'amend-five',
-      day: 8,
-      updates: const ['rule', 'other'],
-    );
-    docket.entry(
-      'rule-restated',
-      day: 9,
-      obsoletes: const ['rule', ...retiring],
-      updates: const ['amend-five', 'base'],
-      decisionMakers: const ['nico', 'ratify'],
-      body:
-          '''
-## Decision Outcome
-
-The current rule, restated whole.
-
-## Clause map
-
-| source | clause | outcome | where or why |
-| --- | --- | --- | --- |
-${['rule', ...retiring].map((slug) => '| $slug | outcome | carried | outcome |').join('\n')}
-| amend-five | outcome | stays | outcome |
-''',
-    );
+    final group = _ConsolidationGroup(docket)..restate();
 
     final clauses = const DecisionClauseService().list(
       registerPath: docket.register.path,
@@ -586,33 +672,22 @@ ${['rule', ...retiring].map((slug) => '| $slug | outcome | carried | outcome |')
     );
     expect(
       clauses.rows.map((row) => row.source).toSet()..remove(clauses.target),
-      {for (final slug in amendments) 'sandbox_repo#$slug'},
+      {for (final slug in _ConsolidationGroup.amendments) 'sandbox_repo#$slug'},
     );
 
-    const service = DecisionMutationService(committedText: _WorkingTreeText());
-    for (final target in ['rule', ...retiring]) {
-      service.obsolete(
-        registerPath: docket.register.path,
-        repoRoot: docket.root.path,
-        target: target,
-        successor: 'rule-restated',
-      );
+    for (final target in ['rule', ..._ConsolidationGroup.retiring]) {
+      docket.obsolete(target, by: 'rule-restated');
     }
     for (final target in ['amend-five', 'base']) {
-      service.update(
-        registerPath: docket.register.path,
-        repoRoot: docket.root.path,
-        target: target,
-        successor: 'rule-restated',
-      );
+      docket.update(target, by: 'rule-restated');
     }
 
-    for (final file in retired) {
+    for (final file in [group.rule, ...group.retiringFiles]) {
       final entry = parseEntry(file.path);
       expect(entry.status, 'superseded by rule-restated', reason: entry.slug);
       expect(isRetiredStub(entry), isTrue, reason: entry.slug);
     }
-    for (final file in [shared, base]) {
+    for (final file in [group.shared, group.base]) {
       final entry = parseEntry(file.path);
       expect(entry.status, 'accepted', reason: entry.slug);
       expect(
@@ -623,6 +698,66 @@ ${['rule', ...retiring].map((slug) => '| $slug | outcome | carried | outcome |')
     }
     final result = docket.lint;
     expect(result.isClean, isTrue, reason: '${result.toJson()}');
+  });
+
+  test('retiring the original first refuses a bad map before any cut', () {
+    // The map misses the clause of the last amendment to be retired.
+    final originalFirst = _Docket();
+    addTearDown(originalFirst.dispose);
+    final whole = _ConsolidationGroup(originalFirst)
+      ..restate(unmapped: 'amend-four');
+    expect(
+      () => originalFirst.obsolete('rule', by: 'rule-restated'),
+      throwsA(_refusalNaming('sandbox_repo#amend-four')),
+    );
+    for (final file in [whole.rule, ...whole.retiringFiles]) {
+      expect(parseEntry(file.path).status, 'accepted', reason: file.path);
+    }
+
+    final amendmentsFirst = _Docket();
+    addTearDown(amendmentsFirst.dispose);
+    final partial = _ConsolidationGroup(amendmentsFirst)
+      ..restate(unmapped: 'amend-four');
+    for (final target in ['amend-one', 'amend-two', 'amend-three']) {
+      amendmentsFirst.obsolete(target, by: 'rule-restated');
+    }
+    expect(
+      () => amendmentsFirst.obsolete('amend-four', by: 'rule-restated'),
+      throwsA(_refusalNaming('sandbox_repo#amend-four')),
+    );
+    expect(isRetiredStub(parseEntry(partial.retiringFiles.first.path)), isTrue);
+  });
+
+  test('a draft that updates an entry retired earlier cannot be settled', () {
+    final docket = _Docket();
+    addTearDown(docket.dispose);
+    final group = _ConsolidationGroup(docket);
+    docket.entry('base-replaced', day: 9, obsoletes: const ['base']);
+    docket.obsolete('base', by: 'base-replaced');
+
+    group.restate();
+    for (final target in ['rule', ..._ConsolidationGroup.retiring]) {
+      docket.obsolete(target, by: 'rule-restated');
+    }
+    docket.update('amend-five', by: 'rule-restated');
+    expect(
+      () => docket.update('base', by: 'rule-restated'),
+      throwsA(_refusalNaming('target "base" must currently be accepted')),
+    );
+    expect(docket.lint.diagnostics.map((d) => (p.basename(d.file), d.ruleId)), [
+      ('2026-01-01-base.md', DecisionLintRules.forceUpdatedBy),
+    ]);
+
+    expect(
+      _folded(_between(_orderHeading, _recordHeading)),
+      contains(
+        'If an earlier row retired any other entry the draft updates, the '
+        'draft amends an entry that is out of force, and `decisions update` '
+        'refuses it after the group is already cut. In either case mark the '
+        'row `deferred`, record nothing for it and leave it to the next '
+        'docket.',
+      ),
+    );
   });
 
   test('the pack declares ratify as the operator-facing docket skill', () {

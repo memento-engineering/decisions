@@ -422,6 +422,8 @@ ${forms[index]}''');
         '**A docket that fires also carries consolidation rows.**',
         'five or more entries in force amend',
         'it fires no docket',
+        'An amendment in another register counts toward the five, and this '
+            'docket never retires it',
         'Nothing is retired before the owner accepts the row',
         '[$slug]($path)',
       ]) {
