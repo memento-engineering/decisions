@@ -142,6 +142,15 @@ void main() {
     expect(output.toString(), isEmpty);
   });
 
+  test('a search usage error exits 64 with usage on stderr', () async {
+    final result = await _runCli(['search'], const [_orgRegister]);
+
+    expect(result.code, 64);
+    expect(result.out, isEmpty);
+    expect(result.err, startsWith('a search query is required\n\n'));
+    expect(result.err, contains('Usage: decisions search'));
+  });
+
   test(
     'human output distinguishes a clean miss from incomplete coverage',
     () async {
