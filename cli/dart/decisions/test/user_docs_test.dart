@@ -409,6 +409,26 @@ ${forms[index]}''');
         );
       }
     });
+
+    test('SPEC.md names the consolidation row and that it fires no docket', () {
+      final docket = _folded(
+        _section(
+          File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+          'The docket',
+        ),
+      );
+      const path = 'docs/decisions/2026-12-22-$slug.md';
+      for (final clause in [
+        '**A docket that fires also carries consolidation rows.**',
+        'five or more entries in force amend',
+        'it fires no docket',
+        'Nothing is retired before the owner accepts the row',
+        '[$slug]($path)',
+      ]) {
+        expect(docket, contains(clause));
+      }
+      expect(File(p.join(_repoRoot, path)).existsSync(), isTrue);
+    });
   });
 
   test('the entry schema leaves the slug length to the slug limit', () {

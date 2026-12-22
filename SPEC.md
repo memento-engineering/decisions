@@ -342,6 +342,14 @@ The trigger thresholds and the per-register scope are decided in
 contradiction and on a pending force request; five citations of one decision or ten new entries
 since the register's last docket; never on the calendar.
 
+**A docket that fires also carries consolidation rows.** It lists each entry in force of its
+register that five or more entries in force amend, and proposes one new entry that restates the
+current rule, with a [clause map](#the-clause-map), and retires what it absorbs. The new entry is an
+ordinary authored entry, not a rendered view. The row is not a signal: it fires no docket. An
+amendment in another register counts toward the five, and this docket never retires it. Nothing is
+retired before the owner accepts the row. The practice is decided in
+[a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments](docs/decisions/2026-12-22-a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments.md).
+
 ## Versioning
 
 **The spec is an integer.** `register.spec: 1`, declared **per entry**. Formats have no patch
