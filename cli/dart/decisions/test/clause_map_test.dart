@@ -134,6 +134,147 @@ void main() {
     });
   });
 
+  group('clauseMapProblems', () {
+    const header =
+        '| source | clause | outcome | where or why |\n|---|---|---|---|\n';
+
+    /// The problems of [section] as the map, held by register `Alpha`, of a
+    /// target whose decision outcome is [target].
+    List<String> problems(
+      String section, {
+      String target = '1. one\n',
+      String outcome = '1. one\n',
+    }) => clauseMapProblems(
+      successor: DecisionClauseSource(
+        register: 'Alpha',
+        entry: _entry(
+          '# New\n\n## Decision Outcome\n\n$outcome\n$section',
+          slug: 'new-rule',
+        ),
+      ),
+      sources: [
+        DecisionClauseSource(
+          register: 'Alpha',
+          entry: _entry(
+            '# Old\n\n## Decision Outcome\n\n$target',
+            slug: 'old-rule',
+          ),
+        ),
+      ],
+    );
+
+    test('an escaped pipe is a literal one', () {
+      expect(
+        problems(
+          '## Clause map\n\n$header'
+          r'| old-rule | 1 | dropped | `a \| b` is gone |',
+        ),
+        isEmpty,
+      );
+      expect(
+        problems(
+          '## Clause map\n\n$header'
+          r'| old-rule | 1 | carried \| dropped | 1 |',
+        ).first,
+        contains('outcome "carried | dropped"'),
+      );
+    });
+
+    test('outer pipes are optional, and extra cells are ignored', () {
+      expect(
+        problems(
+          '## Clause map\n\n'
+          'Source | Clause | Outcome | Where or why\n'
+          ':-- | --- | --- | --:\n'
+          'old-rule | 1 | carried | 1 | extra\n',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('the section title matches in any case, as ATX or setext', () {
+      for (final title in ['## Clause Map', 'Clause map\n---']) {
+        final body = '# New\n\n$title\n\n$header| old-rule | 1 | carried | |';
+        expect(hasClauseMap(_entry(body)), isTrue, reason: title);
+        expect(
+          problems('$title\n\n$header| old-rule | 1 | carried | |').single,
+          contains('empty last column'),
+          reason: title,
+        );
+      }
+      expect(hasClauseMap(_entry('# New\n\n### Clause map\n')), isFalse);
+      expect(
+        hasClauseMap(_entry('# New\n\n```\n## Clause map\n```\n')),
+        isFalse,
+      );
+    });
+
+    test('a table inside a fence is no table', () {
+      expect(
+        problems(
+          '## Clause map\n\n```\n$header| old-rule | 1 | carried | 1 |\n```\n',
+        ).single,
+        contains('"source", "clause", "outcome" and "where or why"'),
+      );
+    });
+
+    test('the rows end at a blank line, and matching tables are one map', () {
+      const row = '| old-rule | 1 | carried | 1 |\n';
+      expect(problems('## Clause map\n\n$header\n$row'), [
+        'missing clause "1" of Alpha#old-rule',
+      ]);
+      expect(
+        problems(
+          '## Clause map\n\n${header}old-rule | 1 | carried | 1\n\n'
+          'And:\n\n$header| old-rule | 2 | dropped | Gone. |\n',
+          target: '1. one\n2. two\n',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a clause name that occurs twice needs two rows', () {
+      const target = '1. one\n\nThen:\n\n1. other\n';
+      const row = '| old-rule | 1 | carried | 1 |\n';
+      expect(
+        problems('## Clause map\n\n$header$row', target: target).single,
+        startsWith('missing clause "1" of Alpha#old-rule'),
+      );
+      expect(
+        problems('## Clause map\n\n$header$row$row', target: target),
+        isEmpty,
+      );
+    });
+
+    test('a register half may hold capitals, and a second # is malformed', () {
+      expect(
+        problems(
+          '## Clause map\n\n$header| Alpha#old-rule | 1 | carried | 1 |',
+        ),
+        isEmpty,
+      );
+      expect(
+        problems(
+          '## Clause map\n\n$header| Alpha#x#old-rule | 1 | carried | 1 |',
+        ),
+        [
+          startsWith('source "Alpha#x#old-rule" is neither'),
+          'missing clause "1" of Alpha#old-rule',
+        ],
+      );
+    });
+
+    test('a well-formed source outside the checked set is ignored', () {
+      expect(
+        problems(
+          '## Clause map\n\n$header| old-rule | 1 | carried | 1 |\n'
+          '| other-rule | D9 | kept | |\n| bravo#old-rule | 1 | | |\n',
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   group('decisions new and the clause reader find the same headings', () {
     late Directory sandbox;
 

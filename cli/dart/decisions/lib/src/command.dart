@@ -309,7 +309,7 @@ enum _ForceVerb {
   String get description =>
       '$summary\n'
       '\n'
-      '$_cut'
+      '$_cut$_clauseMap'
       'Exits 0 when the target\'s cache is written, printing '
       '"$name <slug>: clean"\non stdout. Exits 1 when refused, having '
       'written nothing, with the reason on stderr;\na missing target or '
@@ -322,6 +322,16 @@ enum _ForceVerb {
           'successor, so its\ntext must be committed at HEAD first.\n'
           '\n',
     _ForceVerb.update => '',
+  };
+
+  /// What a retirement asks of a successor that restates its target.
+  String get _clauseMap => switch (this) {
+    _ForceVerb.obsolete =>
+      'A successor with a "## Clause map" must have a row for every clause of '
+          'the target\nand of its amendments in force, or the retirement is '
+          'refused.\n'
+          '\n',
+    _ForceVerb.update || _ForceVerb.vacate => '',
   };
 }
 

@@ -1655,6 +1655,438 @@ void main() {
       ]);
     });
   });
+
+  group('clause map', () {
+    late Directory alpha;
+    late Directory bravo;
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      Directory registerOf(String repository) {
+        File(p.join(sandbox.path, repository, 'lib', 'fixture.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('final class Fixture {}\n');
+        return Directory(p.join(sandbox.path, repository, 'docs', 'decisions'))
+          ..createSync(recursive: true);
+      }
+
+      alpha = registerOf('alpha');
+      bravo = registerOf('bravo');
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    const complete = [
+      'old-rule | D1 | carried | D1',
+      'old-rule | D2 | dropped | The host it named is gone.',
+      'amendment | 1 | carried | D2',
+      'amendment | 2 | carried | D3',
+    ];
+
+    String outcome(String text) => 'Why.\n\n## Decision Outcome\n\n$text';
+
+    String mapOf(List<String> rows) => [
+      '## Clause map',
+      '',
+      '| source | clause | outcome | where or why |',
+      '|---|---|---|---|',
+      for (final row in rows) '| $row |',
+    ].join('\n');
+
+    File writeTarget({List<String> updatedBy = const ['amendment']}) =>
+        _writeEntry(
+          alpha,
+          day: 1,
+          slug: 'old-rule',
+          updatedBy: updatedBy,
+          body: outcome('**D1 — one.** Text.\n\n**D2 — two.** Text.'),
+        );
+
+    File writeAmendment() => _writeEntry(
+      alpha,
+      day: 2,
+      slug: 'amendment',
+      updates: const ['old-rule'],
+      body: outcome('1. three\n2. four'),
+    );
+
+    /// The entry that restates the target and its amendment, holding [map]
+    /// after its three clauses.
+    File writeRestated(
+      String? map, {
+      Directory? register,
+      List<String> obsoletes = const ['old-rule', 'amendment'],
+    }) => _writeEntry(
+      register ?? alpha,
+      day: 3,
+      slug: 'restated',
+      obsoletes: obsoletes,
+      body: outcome(
+        '**D1 — one.** Text.\n\n**D2 — three.** Text.\n\n'
+        '**D3 — four.** Text.${map == null ? '' : '\n\n$map'}',
+      ),
+    );
+
+    Future<int> run(
+      String verb,
+      String target,
+      String by, {
+      List<Directory> roster = const [],
+    }) {
+      output.clear();
+      error.clear();
+      return DecisionsCommandRunner(
+        output: output,
+        error: error,
+        committedText: const WorkingTreeText(),
+      ).run([
+        verb,
+        target,
+        '--by',
+        by,
+        '--register',
+        alpha.path,
+        '--repo-root',
+        p.join(sandbox.path, 'alpha'),
+        for (final register in roster) ...['--roster', register.path],
+      ]);
+    }
+
+    Future<void> expectRefused(
+      List<String> named, {
+      String target = 'old-rule',
+      String by = 'restated',
+      List<Directory> roster = const [],
+    }) async {
+      final before = _registerBytes(alpha);
+      expect(await run('obsolete', target, by, roster: roster), 1);
+      expect(output.toString(), isEmpty);
+      for (final name in named) {
+        expect(error.toString(), contains(name));
+      }
+      expect(_registerBytes(alpha), before);
+    }
+
+    Future<void> expectRetired(
+      String target, {
+      String by = 'restated',
+      List<Directory> roster = const [],
+    }) async {
+      expect(
+        await run('obsolete', target, by, roster: roster),
+        0,
+        reason: '$error',
+      );
+      expect(output.toString(), 'obsolete $target: clean\n');
+      expect(error.toString(), isEmpty);
+    }
+
+    DecisionEntry read(File file) => parseEntry(file.path);
+
+    final refusals = <String, ({List<String> rows, List<String> named})>{
+      'a map that misses a clause of the target': (
+        rows: [complete[0], complete[2], complete[3]],
+        named: ['missing clause "D2" of alpha#old-rule'],
+      ),
+      'a map that misses a clause of an amendment in force': (
+        rows: complete.sublist(0, 3),
+        named: ['missing clause "2" of alpha#amendment'],
+      ),
+      'a repeated clause': (
+        rows: [...complete, complete[0]],
+        named: ['repeated clause "D1" of alpha#old-rule'],
+      ),
+      'a clause its source does not hold': (
+        rows: [...complete, 'old-rule | D9 | carried | D1'],
+        named: [
+          'unknown clause "D9" of alpha#old-rule',
+          '| old-rule | D9 | carried | D1 |',
+        ],
+      ),
+      'a clause of the target marked stays': (
+        rows: ['old-rule | D1 | stays | ', ...complete.skip(1)],
+        named: [
+          'clause "D1" of alpha#old-rule cannot stay',
+          '| old-rule | D1 | stays |  |',
+        ],
+      ),
+      'a carried row naming a clause the successor does not hold': (
+        rows: ['old-rule | D1 | carried | D7', ...complete.skip(1)],
+        named: [
+          'carried to "D7", which is no clause of alpha#restated',
+          '| old-rule | D1 | carried | D7 |',
+        ],
+      ),
+      'an outcome outside the three': (
+        rows: ['old-rule | D1 | kept | D1', ...complete.skip(1)],
+        named: ['outcome "kept"', '| old-rule | D1 | kept | D1 |'],
+      ),
+      'a carried row with an empty last column': (
+        rows: ['old-rule | D1 | carried | ', ...complete.skip(1)],
+        named: [
+          '"carried" with an empty last column',
+          '| old-rule | D1 | carried |  |',
+        ],
+      ),
+      'a dropped row with an empty last column': (
+        rows: [
+          complete[0],
+          'amendment | 1 | dropped | ',
+          complete[1],
+          complete[3],
+        ],
+        named: [
+          '"dropped" with an empty last column',
+          '| amendment | 1 | dropped |  |',
+        ],
+      ),
+      'an unfilled skeleton row': (
+        rows: ['alpha#old-rule | D1 |  | ', ...complete.skip(1)],
+        named: ['outcome ""', '| alpha#old-rule | D1 |  |  |'],
+      ),
+      'a source that is neither a slug nor <repo>#<slug>': (
+        rows: [...complete, 'Old Rule | D1 | carried | D1'],
+        named: ['source "Old Rule"', '| Old Rule | D1 | carried | D1 |'],
+      ),
+    };
+    for (final MapEntry(key: name, value: refusal) in refusals.entries) {
+      test('refuses $name, writing nothing', () async {
+        writeTarget();
+        writeAmendment();
+        writeRestated(mapOf(refusal.rows));
+
+        await expectRefused(refusal.named);
+        expect(
+          error.toString().trimRight().split('\n'),
+          hasLength(2),
+          reason: 'the one problem, under the line that names both entries',
+        );
+      });
+    }
+
+    test('refuses a section that holds no table with the four columns, '
+        'writing nothing', () async {
+      writeTarget();
+      writeAmendment();
+      writeRestated(
+        '## Clause map\n\n'
+        '| source | clause | outcome |\n|---|---|---|\n'
+        '| old-rule | D1 | carried |',
+      );
+
+      await expectRefused(['"source", "clause", "outcome" and "where or why"']);
+    });
+
+    test('names every problem in one refusal', () async {
+      writeTarget(updatedBy: const ['amendment', 'charlie#late']);
+      writeAmendment();
+      writeRestated(mapOf(['Old Rule | D1 | carried | D1', complete[2]]));
+
+      await expectRefused([
+        '"restated"',
+        '"old-rule"',
+        '\n  cannot read the amendment "charlie#late"',
+        '\n  source "Old Rule"',
+        '\n  missing clause "D1" of alpha#old-rule',
+        '\n  missing clause "D2" of alpha#old-rule',
+        '\n  missing clause "2" of alpha#amendment',
+      ]);
+    });
+
+    test('refuses an amendment whose register the roster lacks, writing '
+        'nothing', () async {
+      writeTarget(updatedBy: const ['amendment', 'charlie#late']);
+      writeAmendment();
+      writeRestated(mapOf(complete));
+
+      await expectRefused(['"charlie#late"'], roster: [bravo]);
+    });
+
+    test('refuses an amendment its rostered register lacks, writing '
+        'nothing', () async {
+      writeTarget(updatedBy: const ['amendment', 'bravo#gone']);
+      writeAmendment();
+      writeRestated(mapOf(complete));
+
+      await expectRefused(['"bravo#gone"'], roster: [bravo]);
+    });
+
+    test('with no map, an amendment in an absent register refuses '
+        'nothing', () async {
+      final target = writeTarget(
+        updatedBy: const ['amendment', 'charlie#late'],
+      );
+      writeAmendment();
+      writeRestated(null);
+
+      await expectRetired('old-rule', roster: [bravo]);
+      expect(read(target).status, 'superseded by restated');
+      expect(read(target).cachedUpdatedBy, ['amendment', 'charlie#late']);
+    });
+
+    test('a complete map retires the target as no map does', () async {
+      final target = writeTarget();
+      final original = target.readAsStringSync();
+      writeAmendment();
+      writeRestated(mapOf(complete));
+
+      await expectRetired('old-rule');
+      final withMap = target.readAsStringSync();
+      expect(read(target).status, 'superseded by restated');
+      expect(read(target).cachedObsoletedBy, 'restated');
+      expect(isRetiredStub(read(target)), isTrue);
+
+      target.writeAsStringSync(original);
+      writeRestated(null);
+      await expectRetired('old-rule');
+      expect(target.readAsStringSync(), withMap);
+    });
+
+    test('a clause of an amendment may stay', () async {
+      writeTarget();
+      writeAmendment();
+      writeRestated(
+        mapOf([...complete.take(2), 'amendment | 1 | stays | ', complete[3]]),
+        obsoletes: const ['old-rule'],
+      );
+
+      await expectRetired('old-rule');
+    });
+
+    for (final order in [
+      ['old-rule', 'amendment'],
+      ['amendment', 'old-rule'],
+    ]) {
+      test('one map serves ${order.join(' then ')}', () async {
+        final files = {
+          'old-rule': writeTarget(),
+          'amendment': writeAmendment(),
+        };
+        final restated = writeRestated(mapOf(complete));
+        final before = restated.readAsBytesSync();
+
+        for (final target in order) {
+          await expectRetired(target);
+          expect(isRetiredStub(read(files[target]!)), isTrue);
+        }
+        expect(restated.readAsBytesSync(), orderedEquals(before));
+      });
+    }
+
+    test('an amendment the successor already obsoletes by edge is checked '
+        'while its status is accepted', () async {
+      writeTarget();
+      final amendment = writeAmendment();
+      final restated = writeRestated(mapOf(complete.sublist(0, 2)));
+      expect(read(restated).obsoletes, contains('amendment'));
+      expect(read(amendment).status, 'accepted');
+
+      await expectRefused([
+        'missing clause "1" of alpha#amendment',
+        'missing clause "2" of alpha#amendment',
+      ]);
+    });
+
+    test('a successor in another register names sources as '
+        '<repo>#<slug>', () async {
+      final target = writeTarget();
+      writeAmendment();
+      writeRestated(
+        mapOf([for (final row in complete) 'alpha#$row']),
+        register: bravo,
+        obsoletes: const ['alpha#old-rule', 'alpha#amendment'],
+      );
+
+      await expectRetired('old-rule', by: 'bravo#restated', roster: [bravo]);
+      expect(read(target).status, 'superseded by bravo#restated');
+    });
+
+    test('a bare source is an entry of the register that holds the '
+        'map', () async {
+      writeTarget();
+      writeAmendment();
+      writeRestated(
+        mapOf(complete),
+        register: bravo,
+        obsoletes: const ['alpha#old-rule', 'alpha#amendment'],
+      );
+
+      await expectRefused(
+        [
+          'missing clause "D1" of alpha#old-rule',
+          'missing clause "D2" of alpha#old-rule',
+        ],
+        by: 'bravo#restated',
+        roster: [bravo],
+      );
+    });
+
+    test('an amendment in another register is read through the '
+        'roster', () async {
+      writeTarget(updatedBy: const ['amendment', 'bravo#far']);
+      writeAmendment();
+      _writeEntry(
+        bravo,
+        day: 4,
+        slug: 'far',
+        updates: const ['alpha#old-rule'],
+        body: outcome('Prose.'),
+      );
+      writeRestated(mapOf(complete));
+      await expectRefused(
+        ['missing clause "outcome" of bravo#far'],
+        roster: [bravo],
+      );
+
+      writeRestated(mapOf([...complete, 'bravo#far | outcome | stays | ']));
+      await expectRetired('old-rule', roster: [bravo]);
+    });
+
+    test('the bare and the qualified spelling of a local source are one '
+        'entry', () async {
+      writeTarget();
+      writeAmendment();
+      writeRestated(mapOf([...complete, 'alpha#${complete.first}']));
+      await expectRefused(['repeated clause "D1" of alpha#old-rule']);
+
+      writeRestated(mapOf(['alpha#${complete.first}', ...complete.skip(1)]));
+      await expectRetired('old-rule');
+    });
+
+    test('an amendment that lands after the restating entry is retired by '
+        'an entry of its own, and the map stands', () async {
+      final target = writeTarget(updatedBy: const ['amendment', 'late']);
+      writeAmendment();
+      final restated = writeRestated(mapOf(complete));
+      final bodyBefore = _body(restated);
+      final late = _writeEntry(
+        alpha,
+        day: 4,
+        slug: 'late',
+        updates: const ['old-rule'],
+        body: outcome('Prose.'),
+      );
+      await expectRefused(['missing clause "outcome" of alpha#late']);
+
+      _writeEntry(
+        alpha,
+        day: 5,
+        slug: 'late-restated',
+        obsoletes: const ['late'],
+        updates: const ['restated'],
+        body: outcome('Prose.'),
+      );
+      await expectRetired('late', by: 'late-restated');
+      expect(await run('update', 'restated', 'late-restated'), 0);
+      await expectRetired('old-rule');
+
+      expect(isRetiredStub(read(late)), isTrue);
+      expect(isRetiredStub(read(target)), isTrue);
+      expect(read(restated).cachedUpdatedBy, ['late-restated']);
+      expect(_body(restated), bodyBefore);
+    });
+  });
 }
 
 /// Writes an accepted entry governing `README.md`, quoting every reference.

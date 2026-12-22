@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'clause_map.dart';
 import 'committed_text.dart';
 import 'entry.dart';
 import 'graph.dart';
@@ -22,6 +23,11 @@ abstract interface class DecisionMutator {
   /// Writes the superseded status and the back-edge, and replaces the title
   /// and body with the stub that names [successor]. Refuses when the text it
   /// would cut is not committed.
+  ///
+  /// When [successor] holds a `## Clause map` section, also refuses unless the
+  /// map accounts for every clause of [target] and of each entry in force that
+  /// amends it, naming every problem; see [clauseMapProblems]. An amendment
+  /// that cannot be read refuses too. A successor with no map owes none.
   void obsolete({
     required String registerPath,
     required String repoRoot,
@@ -112,6 +118,8 @@ final class DecisionMutationService implements DecisionMutator {
         'obsoletes edge targets "${context.target.slug}"',
       );
     }
+
+    _requireCompleteClauseMap(context);
 
     final status = '$supersededStatusPrefix${context.successorReference}';
     final candidate = _rewriteCache(
@@ -219,7 +227,7 @@ final class DecisionMutationService implements DecisionMutator {
           'target "$target" must currently be accepted',
         );
       }
-      final localSuccessor = _resolveSuccessor(
+      final resolved = _resolveSuccessor(
         roster: _roster,
         graph: graph,
         originRegister: originRegister,
@@ -231,10 +239,36 @@ final class DecisionMutationService implements DecisionMutator {
         graph: graph,
         originRegister: originRegister,
         target: targetEntry,
-        localSuccessor: localSuccessor,
+        successor: resolved,
         successorReference: successor,
       );
     });
+  }
+
+  /// Refuses when the successor holds a clause map that does not account for
+  /// every clause this retirement would take out of the working tree.
+  void _requireCompleteClauseMap(_ForceContext context) {
+    final successor = context.successor;
+    if (!hasClauseMap(successor.entry)) return;
+    final (:sources, :unresolved) = checkedClauseSources(
+      roster: _roster,
+      graph: context.graph,
+      originRegister: context.originRegister,
+      target: context.target,
+      successor: successor,
+    );
+    final problems = [
+      for (final amendment in unresolved)
+        'cannot read the amendment "$amendment"; the roster lacks its '
+            'register, or that register lacks the entry',
+      ...clauseMapProblems(successor: successor, sources: sources),
+    ];
+    if (problems.isEmpty) return;
+    throw DecisionMutationException(
+      'the clause map of "${context.successorReference}" does not account for '
+      'every clause "${context.target.slug}" and its amendments hold:\n'
+      '${problems.map((problem) => '  $problem').join('\n')}',
+    );
   }
 
   String _rewriteCache(
@@ -303,9 +337,9 @@ void _requireConcreteSuccessor(String successor) {
   }
 }
 
-/// Resolves [successor] and returns its entry when it is local, or null when
-/// it is a `<repo>#<slug>` successor resolved through [roster].
-DecisionEntry? _resolveSuccessor({
+/// Resolves [successor], a slug of [graph] or a `<repo>#<slug>` looked up
+/// through [roster], and returns its entry with the register that holds it.
+DecisionClauseSource _resolveSuccessor({
   required DecisionRoster roster,
   required DecisionGraph graph,
   required String originRegister,
@@ -325,7 +359,10 @@ DecisionEntry? _resolveSuccessor({
     if (!graph.isBinding(successorEntry.slug)) {
       throw DecisionMutationException('successor "$successor" must be binding');
     }
-    return successorEntry;
+    return DecisionClauseSource(
+      register: originRegister,
+      entry: successorEntry,
+    );
   }
 
   final reference = DecisionReference.parse(successor);
@@ -358,7 +395,10 @@ DecisionEntry? _resolveSuccessor({
   if (!register.graph.isBinding(successorEntry.slug)) {
     throw DecisionMutationException('successor "$successor" must be binding');
   }
-  return null;
+  return DecisionClauseSource(
+    register: register.originRegister,
+    entry: successorEntry,
+  );
 }
 
 /// Lints one candidate register carrying [replacements] and returns the sorted
@@ -1000,10 +1040,10 @@ final class DecisionPruneService {
 final class _ForceContext {
   _ForceContext({
     required DecisionRoster roster,
-    required DecisionGraph graph,
+    required this.graph,
     required this.originRegister,
     required this.target,
-    required this.localSuccessor,
+    required this.successor,
     required this.successorReference,
   }) : obsoletedBy = expectedForceCache(
          roster: roster,
@@ -1024,15 +1064,22 @@ final class _ForceContext {
          kind: DecisionEdgeKind.updates,
        );
 
+  /// The target register's graph.
+  final DecisionGraph graph;
+
   /// The namespace the target register publishes under.
   final String originRegister;
 
   /// The entry whose cache this operation writes.
   final DecisionEntry target;
 
+  /// The successor entry, with the register that holds it.
+  final DecisionClauseSource successor;
+
   /// The successor entry when it lives in the target's own register, and null
   /// when it was resolved through the roster.
-  final DecisionEntry? localSuccessor;
+  DecisionEntry? get localSuccessor =>
+      successor.register == originRegister ? successor.entry : null;
 
   /// The successor as the operator spelled it: a slug, or `<repo>#<slug>`.
   final String successorReference;
