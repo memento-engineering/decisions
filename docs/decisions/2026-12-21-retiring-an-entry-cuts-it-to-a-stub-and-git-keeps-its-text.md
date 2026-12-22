@@ -21,6 +21,7 @@ register:
     - "decisions-lint-gate-is-the-vended-register-ci-check"
   obsoleted-by: null
   updated-by:
+    - a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments
     - decisions-obsolete-refuses-a-clause-map-that-misses-a-clause
   bead: "dec-r99"
   legacy-id: null

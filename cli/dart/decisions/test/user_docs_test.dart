@@ -379,6 +379,38 @@ ${forms[index]}''');
     });
   });
 
+  group('the consolidation row', () {
+    const slug =
+        'a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments';
+
+    test('the register holds the consolidation ruling and both backlinks', () {
+      const amended = [
+        'docket-triggers',
+        'retiring-an-entry-cuts-it-to-a-stub-and-git-keeps-its-text',
+      ];
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), '2026-12-22-$slug.md');
+      expect(ruling.status, 'accepted');
+      expect(ruling.decisionMakers, contains('Nico Spencer'));
+      expect(ruling.updates, unorderedEquals(amended));
+      for (final target in amended) {
+        expect(entries[target]!.status, 'accepted', reason: target);
+        expect(
+          entries[target]!.cachedUpdatedBy,
+          contains(slug),
+          reason: target,
+        );
+      }
+    });
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema =
         jsonDecode(

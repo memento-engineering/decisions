@@ -13,7 +13,8 @@ register:
   obsoletes: []
   updates: [the-decision-register]
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments
   bead: dec-iut
   legacy-id: null
 ---
