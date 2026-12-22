@@ -292,6 +292,55 @@ final class DecisionGraph {
   bool isBinding(String reference) =>
       forceOf(reference) == DecisionForce.binding;
 
+  /// The groups of entries on a cycle of local obsoletes edges.
+  ///
+  /// Each group holds the entries that replace one another, directly or through
+  /// others of the group; an entry that obsoletes itself is a group of one.
+  /// Every entry in a group is superseded, so none is in force. An entry that
+  /// a member of a group replaces, but that is not on the cycle, is left out.
+  /// Entries are sorted by slug, and groups by their first slug.
+  List<List<DecisionEntry>> get obsoletesCycles {
+    final targets = <String, Set<String>>{};
+    for (final edge in _edges) {
+      if (edge.kind != DecisionEdgeKind.obsoletes) continue;
+      (targets[edge.source.slug] ??= <String>{}).add(edge.target.slug);
+    }
+    final reached = {
+      for (final slug in targets.keys) slug: _reachableFrom(slug, targets),
+    };
+    final grouped = <String>{};
+    final cycles = <List<DecisionEntry>>[];
+    for (final slug in reached.keys.toList()..sort()) {
+      if (grouped.contains(slug) || !reached[slug]!.contains(slug)) continue;
+      final group = [
+        for (final other in reached[slug]!)
+          if (reached[other]?.contains(slug) ?? false) other,
+      ]..sort();
+      grouped.addAll(group);
+      cycles.add(
+        List<DecisionEntry>.unmodifiable(
+          group.map((member) => _entries[member]!),
+        ),
+      );
+    }
+    return List<List<DecisionEntry>>.unmodifiable(cycles);
+  }
+
+  /// The slugs reached from [start] over one or more edges of [targets].
+  static Set<String> _reachableFrom(
+    String start,
+    Map<String, Set<String>> targets,
+  ) {
+    final reached = <String>{};
+    final pending = <String>[start];
+    while (pending.isNotEmpty) {
+      for (final target in targets[pending.removeLast()] ?? const <String>{}) {
+        if (reached.add(target)) pending.add(target);
+      }
+    }
+    return reached;
+  }
+
   static void _addEdges({
     required DecisionEntry source,
     required Iterable<String> references,

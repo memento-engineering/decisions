@@ -399,6 +399,185 @@ void main() {
     }
   });
 
+  group('edge.obsoletes-cycle', () {
+    late Directory sandbox;
+    late Directory register;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decision-lint-cycle-');
+      register = Directory(p.join(sandbox.path, 'docs', 'decisions'))
+        ..createSync(recursive: true);
+    });
+
+    tearDown(() {
+      if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+    });
+
+    /// Writes [slug] as the stub [successor] superseded, itself obsoleting
+    /// [obsoletes].
+    void writeSuperseded(
+      String slug, {
+      required int day,
+      required String successor,
+      List<String> obsoletes = const [],
+      String? legacyId,
+    }) => _writeUpdatedEntry(
+      register,
+      day: day,
+      slug: slug,
+      status: 'superseded by $successor',
+      obsoletes: obsoletes,
+      obsoletedBy: successor,
+      legacyId: legacyId,
+    );
+
+    /// Each diagnostic as its file name, rule id and message.
+    List<(String, String, String)> lint() => [
+      for (final item
+          in service
+              .lint(registerPath: register.path, repoRoot: '.')
+              .diagnostics)
+        (p.basename(item.file), item.ruleId, item.message),
+    ];
+
+    const pairMessage =
+        'obsoletes edges form a cycle through "rule-a", "rule-b": no entry on '
+        'it is in force';
+    const pairFindings = [
+      ('2026-01-01-rule-a.md', 'edge.obsoletes-cycle', pairMessage),
+      ('2026-01-02-rule-b.md', 'edge.obsoletes-cycle', pairMessage),
+    ];
+
+    test('reports both of two entries that obsolete each other', () {
+      writeSuperseded(
+        'rule-a',
+        day: 1,
+        successor: 'rule-b',
+        obsoletes: ['rule-b'],
+      );
+      writeSuperseded(
+        'rule-b',
+        day: 2,
+        successor: 'rule-a',
+        obsoletes: ['rule-a'],
+      );
+
+      expect(lint(), pairFindings);
+    });
+
+    test('reports each entry of a cycle of three', () {
+      writeSuperseded(
+        'rule-a',
+        day: 1,
+        successor: 'rule-c',
+        obsoletes: ['rule-b'],
+      );
+      writeSuperseded(
+        'rule-b',
+        day: 2,
+        successor: 'rule-a',
+        obsoletes: ['rule-c'],
+      );
+      writeSuperseded(
+        'rule-c',
+        day: 3,
+        successor: 'rule-b',
+        obsoletes: ['rule-a'],
+      );
+
+      const message =
+          'obsoletes edges form a cycle through "rule-a", "rule-b", "rule-c": '
+          'no entry on it is in force';
+      expect(lint(), [
+        ('2026-01-01-rule-a.md', 'edge.obsoletes-cycle', message),
+        ('2026-01-02-rule-b.md', 'edge.obsoletes-cycle', message),
+        ('2026-01-03-rule-c.md', 'edge.obsoletes-cycle', message),
+      ]);
+    });
+
+    test('reports an entry that obsoletes itself', () {
+      writeSuperseded(
+        'rule-a',
+        day: 1,
+        successor: 'rule-a',
+        obsoletes: ['rule-a'],
+      );
+
+      expect(lint(), [
+        (
+          '2026-01-01-rule-a.md',
+          'edge.obsoletes-cycle',
+          'obsoletes edges form a cycle through "rule-a": no entry on it is in '
+              'force',
+        ),
+      ]);
+    });
+
+    test('reports a cycle authored through a legacy id', () {
+      writeSuperseded('rule-a', day: 1, successor: 'rule-b', obsoletes: ['A7']);
+      writeSuperseded(
+        'rule-b',
+        day: 2,
+        successor: 'rule-a',
+        obsoletes: ['rule-a'],
+        legacyId: 'A7',
+      );
+
+      expect(lint(), pairFindings);
+    });
+
+    test('leaves out an entry superseded from the cycle but not on it', () {
+      writeSuperseded(
+        'rule-a',
+        day: 1,
+        successor: 'rule-b',
+        obsoletes: ['rule-b', 'old-rule'],
+      );
+      writeSuperseded(
+        'rule-b',
+        day: 2,
+        successor: 'rule-a',
+        obsoletes: ['rule-a'],
+      );
+      writeSuperseded('old-rule', day: 3, successor: 'rule-a');
+
+      expect(lint(), pairFindings);
+    });
+
+    test('reports nothing for a chain that ends in force, nor for entries '
+        'that update each other', () {
+      writeSuperseded('rule-a', day: 1, successor: 'rule-b');
+      writeSuperseded(
+        'rule-b',
+        day: 2,
+        successor: 'rule-c',
+        obsoletes: ['rule-a'],
+      );
+      _writeUpdatedEntry(
+        register,
+        day: 3,
+        slug: 'rule-c',
+        obsoletes: ['rule-b'],
+      );
+      _writeUpdatedEntry(
+        register,
+        day: 4,
+        slug: 'rule-d',
+        updates: ['rule-e'],
+        updatedBy: ['rule-e'],
+      );
+      _writeUpdatedEntry(
+        register,
+        day: 5,
+        slug: 'rule-e',
+        updates: ['rule-d'],
+        updatedBy: ['rule-d'],
+      );
+
+      expect(lint(), isEmpty);
+    });
+  });
+
   group('--max-slug-length', () {
     final longSlug = '${'a' * 59}-${'b' * 60}';
     late Directory sandbox;
@@ -723,6 +902,7 @@ File _writeUpdatedEntry(
   List<String> surfaces = const ['test/**'],
   List<String> obsoletes = const [],
   String? obsoletedBy,
+  String? legacyId,
   String? body,
 }) {
   final date = '2026-01-${day.toString().padLeft(2, '0')}';
@@ -742,7 +922,7 @@ register:
   obsoleted-by: ${obsoletedBy ?? 'null'}
   updated-by: [${updatedBy.join(', ')}]
   bead: null
-  legacy-id: null
+  legacy-id: ${legacyId ?? 'null'}
 ---
 
 ${body ?? fixtureBody(status: status, path: 'docs/decisions/$date-$slug.md', authored: '# $slug\n')}''',

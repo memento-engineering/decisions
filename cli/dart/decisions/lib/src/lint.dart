@@ -29,6 +29,7 @@ abstract final class DecisionLintRules {
   static const edgeDanglingLocal = 'edge.dangling-local';
   static const edgeAmbiguousLocal = 'edge.ambiguous-local';
   static const edgeDanglingCrossRegister = 'edge.dangling-cross-register';
+  static const edgeObsoletesCycle = 'edge.obsoletes-cycle';
   static const forceObsoletedBy = 'force.obsoleted-by';
   static const forceUpdatedBy = 'force.updated-by';
   static const forceStatus = 'force.status';
@@ -415,8 +416,23 @@ final class DecisionLintService implements DecisionLinter {
     }
 
     if (graphIsSound) {
+      final graph = DecisionGraph(entries);
+      for (final cycle in graph.obsoletesCycles) {
+        final slugs = cycle.map((entry) => '"${entry.slug}"').join(', ');
+        for (final entry in cycle) {
+          diagnostics.add(
+            _diagnostic(
+              entry,
+              root,
+              DecisionLintRules.edgeObsoletesCycle,
+              'obsoletes edges form a cycle through $slugs: no entry on it is '
+              'in force',
+            ),
+          );
+        }
+      }
       _lintForceCache(
-        graph: DecisionGraph(entries),
+        graph: graph,
         entries: entries,
         originRegister: originRegister,
         repoRoot: root,

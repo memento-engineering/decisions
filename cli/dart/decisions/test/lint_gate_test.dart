@@ -117,6 +117,7 @@ const _ruleIds = <String>[
   DecisionLintRules.edgeDanglingLocal,
   DecisionLintRules.edgeAmbiguousLocal,
   DecisionLintRules.edgeDanglingCrossRegister,
+  DecisionLintRules.edgeObsoletesCycle,
   DecisionLintRules.forceObsoletedBy,
   DecisionLintRules.forceUpdatedBy,
   DecisionLintRules.forceStatus,
@@ -251,8 +252,41 @@ void main() {
   });
 
   group('AC-3 every other class stays fatal', () {
-    test('DecisionLintRules declares 15 distinct rule ids', () {
-      expect(_ruleIds.toSet(), hasLength(15));
+    test('DecisionLintRules declares 16 distinct rule ids', () {
+      expect(_ruleIds.toSet(), hasLength(16));
+    });
+
+    test('a register whose only finding is a cycle fails the gate', () async {
+      for (final (slug, other) in [
+        ('rule-a', 'rule-b'),
+        ('rule-b', 'rule-a'),
+      ]) {
+        _writeEntry(
+          register,
+          '2026-01-01-$slug.md',
+          slug: slug,
+          status: 'superseded by $other',
+          obsoletes: [other],
+          obsoletedBy: other,
+        );
+      }
+
+      for (final args in [gateArgs(gate: false), gateArgs()]) {
+        final run = await _standalone(args);
+
+        expect(run.code, 1, reason: '$args');
+        expect(run.err, isEmpty, reason: '$args');
+        expect(
+          run.out,
+          'docs/decisions/2026-01-01-rule-a.md: [edge.obsoletes-cycle] '
+          'obsoletes edges form a cycle through "rule-a", "rule-b": no entry '
+          'on it is in force\n'
+          'docs/decisions/2026-01-01-rule-b.md: [edge.obsoletes-cycle] '
+          'obsoletes edges form a cycle through "rule-a", "rule-b": no entry '
+          'on it is in force\n',
+          reason: '$args',
+        );
+      }
     });
 
     for (final ruleId in _ruleIds) {

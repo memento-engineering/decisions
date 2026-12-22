@@ -370,9 +370,9 @@ breaking spec bump ships its migration tool in the same release.
 
 [`madrlint`](https://github.com/adr/madrlint) validates MADR *shape*, one file at a time. It is
 worth running and it is not sufficient: our layer is the graph. `decisions lint` checks required
-`register` keys, edge integrity and reciprocity, force-cache consistency against the graph, slug
-uniqueness, that the `surfaces` globs of every entry in force resolve, and that cross-repo
-citations resolve across the roster.
+`register` keys, edge integrity and reciprocity, that no local `obsoletes` edges form a cycle,
+force-cache consistency against the graph, slug uniqueness, that the `surfaces` globs of every entry
+in force resolve, and that cross-repo citations resolve across the roster.
 
 **Surfaces must resolve only on an entry in force.** An entry whose `status` is `superseded by …`,
 `deprecated` or `rejected` may name surfaces that match nothing: the files it governed may be gone,
@@ -387,6 +387,14 @@ candidates by the same rule.
 status: authored text, a stub with text added to it, or a stub that names another successor than the
 status does. It is fatal in plain lint and under `--gate`. The stub's path is not checked, because a
 register can move. `decisions prune` cuts what it reports.
+
+**A cycle of `obsoletes` edges is a finding.** `edge.obsoletes-cycle` reports every entry on a
+cycle of local `obsoletes` edges, an entry that obsoletes itself included: each is superseded, so
+none of them is in force. It is fatal in plain lint and under `--gate`. An entry that one on the
+cycle supersedes, but that is not on the cycle itself, is not reported. Neither is a cycle of
+`updates` edges, which takes no entry out of force, nor a cycle that passes through another
+register. The rule is checked only when every entry parses and every local reference resolves to
+one entry.
 
 The roster comes from repeatable `--roster <register-path>` options, and otherwise from whatever
 register resolver the caller composed — the live mounted roster at tier 2, and the register in the
