@@ -62,14 +62,30 @@ final class DecisionLintDiagnostic {
   /// Creates the diagnostic for a local [reference], authored by the entry in
   /// [file], that resolves to no entry: the same one in lint and in another
   /// read-only consumer.
+  ///
+  /// [unparsedFiles] are the paths of the register's files that did not parse,
+  /// in sorted path order. When [reference] is a slug and one of them is named
+  /// for it, the message names the first such file as the cause. Only file
+  /// names are compared, so a legacy id is never matched.
   factory DecisionLintDiagnostic.danglingLocalEdge({
     required String file,
     required String reference,
-  }) => DecisionLintDiagnostic(
-    ruleId: DecisionLintRules.edgeDanglingLocal,
-    file: file,
-    message: 'authored reference "$reference" does not resolve',
-  );
+    required Iterable<String> unparsedFiles,
+  }) {
+    final holder = isDecisionSlug(reference)
+        ? unparsedFiles
+              .where((path) => decisionFileSlug(path) == reference)
+              .firstOrNull
+        : null;
+    final cause = holder == null
+        ? ''
+        : ': ${p.basename(holder)} holds it and does not parse';
+    return DecisionLintDiagnostic(
+      ruleId: DecisionLintRules.edgeDanglingLocal,
+      file: file,
+      message: 'authored reference "$reference" does not resolve$cause',
+    );
+  }
 
   /// Orders diagnostics deterministically by file, rule id, then message.
   static int compare(
@@ -207,6 +223,7 @@ final class DecisionLintService implements DecisionLinter {
     final originRegister = _originRegisterOf(register);
     final diagnostics = <DecisionLintDiagnostic>[];
     final entries = <DecisionEntry>[];
+    final unparsedFiles = <String>[];
     var graphIsSound = true;
     final directory = Directory(register);
 
@@ -283,6 +300,7 @@ final class DecisionLintService implements DecisionLinter {
         }
       } on DecisionParseException catch (error) {
         graphIsSound = false;
+        unparsedFiles.add(error.file);
         diagnostics.add(
           DecisionLintDiagnostic.fromParseException(
             error,
@@ -379,6 +397,7 @@ final class DecisionLintService implements DecisionLinter {
             DecisionLintDiagnostic.danglingLocalEdge(
               file: _display(entry.file, root),
               reference: reference,
+              unparsedFiles: unparsedFiles,
             ),
           );
         } else if (targets.length > 1) {

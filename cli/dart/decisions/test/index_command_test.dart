@@ -409,61 +409,84 @@ register:
 
     tearDown(() => sandbox.deleteSync(recursive: true));
 
-    test('returns every readable entry and both diagnostics', () async {
-      expect(_overlongSlug, hasLength(81));
-      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
-      final overlong = _write(register, _overlongSlug);
-      final source = _write(
-        register,
-        'amending-rule',
-        title: 'Zebra crossings amend the long rule',
-        updates: _overlongSlug,
-      );
-      _write(register, 'clean-rule');
-      const slugMessage =
-          'invalid `slug`: 81 characters, over the limit of 80; '
-          '--max-slug-length <n> reads a register with longer slugs';
-      final message = 'authored reference "$_overlongSlug" does not resolve';
+    test(
+      'returns every readable entry and names the limit and the unparsed file',
+      () async {
+        expect(_overlongSlug, hasLength(81));
+        final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+        final overlong = _write(register, _overlongSlug);
+        final source = _write(
+          register,
+          'amending-rule',
+          title: 'Zebra crossings amend the long rule',
+          updates: _overlongSlug,
+        );
+        _write(register, 'clean-rule');
+        const slugMessage =
+            'invalid `slug`: 81 characters, over the limit of 80; '
+            '--max-slug-length <n> reads a register with longer slugs';
+        final message =
+            'authored reference "$_overlongSlug" does not resolve: '
+            '2026-01-01-$_overlongSlug.md holds it and does not parse';
 
-      final bare = await _runCli(['index', register]);
+        final bare = await _runCli(['index', register]);
 
-      expect(bare.code, 0);
-      expect(bare.err, isEmpty);
-      expect(const LineSplitter().convert(bare.out), [
-        'decisions: 2',
-        '- alpha#amending-rule [accepted]',
-        '- alpha#clean-rule [accepted]',
-        'diagnostics: 2',
-        '- $overlong: [entry.schema] $slugMessage',
-        '- $source: [edge.dangling-local] $message',
-      ]);
+        expect(bare.code, 0);
+        expect(bare.err, isEmpty);
+        expect(const LineSplitter().convert(bare.out), [
+          'decisions: 2',
+          '- alpha#amending-rule [accepted]',
+          '- alpha#clean-rule [accepted]',
+          'diagnostics: 2',
+          '- $overlong: [entry.schema] $slugMessage',
+          '- $source: [edge.dangling-local] $message',
+        ]);
 
-      final json = await _runCli(['index', '--json', register]);
+        // Lint also reports the fixture's unmatched surfaces, left out here.
+        final linted = const DecisionLintService()
+            .lint(
+              registerPath: register,
+              repoRoot: p.join(sandbox.path, 'alpha'),
+            )
+            .diagnostics
+            .where(
+              (item) => const {
+                DecisionLintRules.entrySchema,
+                DecisionLintRules.edgeDanglingLocal,
+              }.contains(item.ruleId),
+            );
+        expect(linted, hasLength(2));
+        for (final item in linted) {
+          expect(bare.out, contains('[${item.ruleId}] ${item.message}\n'));
+        }
 
-      expect(json.code, 0);
-      expect(json.err, isEmpty);
-      final decoded = jsonDecode(json.out) as Map<String, dynamic>;
-      final decisions = (decoded['decisions'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      expect(decoded['spec'], 2);
-      expect(decisions.map((decision) => decision['slug']), [
-        'amending-rule',
-        'clean-rule',
-      ]);
-      expect(decisions.first['edges'], [
-        {
-          'kind': 'updates',
-          'reference': _overlongSlug,
-          'resolution': 'dangling',
-        },
-      ]);
-      expect(decisions.last['edges'], isEmpty);
-      expect(decoded['diagnostics'], [
-        {'ruleId': 'entry.schema', 'file': overlong, 'message': slugMessage},
-        {'ruleId': 'edge.dangling-local', 'file': source, 'message': message},
-      ]);
-      expect(_indexSchema().validate(decoded).isValid, isTrue);
-    });
+        final json = await _runCli(['index', '--json', register]);
+
+        expect(json.code, 0);
+        expect(json.err, isEmpty);
+        final decoded = jsonDecode(json.out) as Map<String, dynamic>;
+        final decisions = (decoded['decisions'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(decoded['spec'], 2);
+        expect(decisions.map((decision) => decision['slug']), [
+          'amending-rule',
+          'clean-rule',
+        ]);
+        expect(decisions.first['edges'], [
+          {
+            'kind': 'updates',
+            'reference': _overlongSlug,
+            'resolution': 'dangling',
+          },
+        ]);
+        expect(decisions.last['edges'], isEmpty);
+        expect(decoded['diagnostics'], [
+          {'ruleId': 'entry.schema', 'file': overlong, 'message': slugMessage},
+          {'ruleId': 'edge.dangling-local', 'file': source, 'message': message},
+        ]);
+        expect(_indexSchema().validate(decoded).isValid, isTrue);
+      },
+    );
 
     test('keeps the kind of a dangling obsoletes edge', () async {
       final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');

@@ -613,6 +613,67 @@ void main() {
         File(p.join(reg, '2026-11-05-$slug.md')).deleteSync();
       }
     });
+
+    /// The message of each `edge.dangling-local` finding, keyed by the base
+    /// name of the file it is on. Fails when a file has more than one.
+    Map<String, String> danglingMessages() {
+      final result = const DecisionLintService().lint(
+        registerPath: reg,
+        repoRoot: root,
+      );
+      final messages = <String, String>{};
+      for (final item in result.diagnostics) {
+        if (item.ruleId != DecisionLintRules.edgeDanglingLocal) continue;
+        final name = p.basename(item.file);
+        expect(messages, isNot(contains(name)));
+        messages[name] = item.message;
+      }
+      return messages;
+    }
+
+    void writeUnparsed(String name) =>
+        File(p.join(reg, name)).writeAsStringSync('no front matter\n');
+
+    void writeUpdating(String target, {required int day}) => _writeUpdatedEntry(
+      Directory(reg),
+      day: day,
+      slug: 'source-$day',
+      updates: [target],
+      surfaces: ['README.md'],
+    );
+
+    test('names the unparsed file a reference points at', () {
+      _writeLongEntry(reg, longSlug);
+      writeUnparsed('2026-11-05-broken-rule.md');
+      writeUpdating(longSlug, day: 1);
+      writeUpdating('broken-rule', day: 2);
+
+      expect(danglingMessages(), {
+        '2026-01-01-source-1.md':
+            'authored reference "$longSlug" does not resolve: '
+            '2026-11-05-$longSlug.md holds it and does not parse',
+        '2026-01-02-source-2.md':
+            'authored reference "broken-rule" does not resolve: '
+            '2026-11-05-broken-rule.md holds it and does not parse',
+      });
+    });
+
+    test('keeps the message when no unparsed file is named for the '
+        'reference', () {
+      writeUnparsed('2026-11-05-other-missing-rule.md');
+      writeUnparsed('2026-11-05-A7.md');
+      writeUpdating('missing-rule', day: 1);
+      writeUpdating('A7', day: 2);
+      writeUpdating('absent-rule', day: 3);
+
+      expect(danglingMessages(), {
+        '2026-01-01-source-1.md':
+            'authored reference "missing-rule" does not resolve',
+        '2026-01-02-source-2.md': 'authored reference "A7" does not resolve',
+        '2026-01-03-source-3.md':
+            'authored reference "absent-rule" does not resolve',
+      });
+    });
   });
 }
 

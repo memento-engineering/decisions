@@ -213,7 +213,6 @@ final class DecisionRecordService implements DecisionRecorder {
   ];
 
   static final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
-  static final _datedFileName = RegExp(r'^\d{4}-\d{2}-\d{2}-(.+)\.md$');
   static final _frontMatter = RegExp(
     r'^---\r?\n(.*?)\r?\n---\r?\n',
     dotAll: true,
@@ -431,9 +430,7 @@ final class DecisionRecordService implements DecisionRecorder {
   /// through a `<date>-<slug>.md` name, or a `register.slug` its front matter
   /// carries in any scalar form.
   static bool _claimsSlug(String file, String slug) {
-    if (_datedFileName.firstMatch(p.basename(file))?.group(1) == slug) {
-      return true;
-    }
+    if (decisionFileSlug(file) == slug) return true;
     try {
       final match = _frontMatter.firstMatch(File(file).readAsStringSync());
       if (match == null) return false;
