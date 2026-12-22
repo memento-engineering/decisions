@@ -5,6 +5,7 @@
 /// build on top. See `SPEC.md` at the repository root.
 library;
 
+export 'src/clause_map.dart';
 export 'src/command.dart';
 export 'src/committed_text.dart';
 export 'src/doctor.dart';
