@@ -194,6 +194,74 @@ void main() {
     });
   });
 
+  group('DecisionGraph obsoletes cycles', () {
+    late Directory register;
+
+    setUp(() {
+      register = Directory.systemTemp.createTempSync('decisions-graph-');
+      addTearDown(() => register.deleteSync(recursive: true));
+    });
+
+    void write(String slug, {String? obsoletes, String? updates}) =>
+        _writeLegacyEntry(
+          register,
+          slug,
+          obsoletes: obsoletes,
+          updates: updates,
+          legacyId: null,
+        );
+
+    test('a graph over a cycle builds and leaves each entry superseded', () {
+      write('rule-a', obsoletes: 'rule-b');
+      write('rule-b', obsoletes: 'rule-a');
+      write('rule-self', obsoletes: 'rule-self');
+      final entries = readRegister(register.path);
+
+      for (final build in <DecisionGraph Function()>[
+        () => DecisionGraph(entries),
+        () => DecisionGraph.reportingUnresolved(
+          entries,
+          onUnresolved: _failOnUnresolved,
+        ),
+      ]) {
+        expect(build, returnsNormally);
+        final graph = build();
+        for (final slug in ['rule-a', 'rule-b', 'rule-self']) {
+          expect(graph.forceOf(slug), DecisionForce.superseded, reason: slug);
+        }
+      }
+    });
+
+    test('groups each cycle, sorted, and leaves out what is not on it', () {
+      write('rule-d', obsoletes: 'rule-c');
+      write('rule-c', obsoletes: 'rule-d');
+      write('rule-b', obsoletes: 'rule-a');
+      write('rule-a', obsoletes: 'rule-b, rule-c, old-rule');
+      write('old-rule');
+      write('rule-e', updates: 'rule-f');
+      write('rule-f', updates: 'rule-e');
+
+      final cycles = DecisionGraph(readRegister(register.path)).obsoletesCycles;
+
+      expect(
+        [
+          for (final cycle in cycles) [for (final entry in cycle) entry.slug],
+        ],
+        [
+          ['rule-a', 'rule-b'],
+          ['rule-c', 'rule-d'],
+        ],
+      );
+    });
+
+    test('an acyclic register has none', () {
+      expect(
+        DecisionGraph(readRegister(_fixtureRegister)).obsoletesCycles,
+        isEmpty,
+      );
+    });
+  });
+
   test('self-hosted register reports seven updates and binding force', () {
     final graph = DecisionGraph(readRegister(_selfHostedRegister));
     final updatedBy = graph
@@ -230,12 +298,15 @@ Matcher _throwsGraphError(String message) => throwsA(
   ),
 );
 
-/// Writes an accepted entry [slug] whose `legacy-id` is `A1`.
+/// Writes an accepted entry [slug] whose `legacy-id` is [legacyId], or null.
+///
+/// [obsoletes] and [updates] each hold one reference or a comma-separated list.
 void _writeLegacyEntry(
   Directory register,
   String slug, {
   String? obsoletes,
   String? updates,
+  String? legacyId = 'A1',
 }) {
   File(p.join(register.path, '2026-01-01-$slug.md')).writeAsStringSync('''
 ---
@@ -251,7 +322,7 @@ register:
   obsoleted-by: null
   updated-by: []
   bead: null
-  legacy-id: A1
+  legacy-id: ${legacyId ?? 'null'}
 ---
 
 # $slug
