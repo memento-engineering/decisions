@@ -1206,6 +1206,57 @@ void main() {
     },
   );
 
+  test('obsolete and update refuse a register whose local edges do not '
+      'resolve', () {
+    final verbs = {
+      'obsolete': (
+        obsoletes: const ['old-rule'],
+        updates: const <String>[],
+        run: service.obsolete,
+      ),
+      'update': (
+        obsoletes: const <String>[],
+        updates: const ['old-rule'],
+        run: service.update,
+      ),
+    };
+    for (final MapEntry(key: verb, value: arrange) in verbs.entries) {
+      _writeEntry(register, day: 1, slug: 'old-rule');
+      _writeEntry(
+        register,
+        day: 2,
+        slug: 'successor',
+        obsoletes: arrange.obsoletes,
+        updates: arrange.updates,
+      );
+      _writeEntry(
+        register,
+        day: 3,
+        slug: 'unrelated',
+        updates: const ['no-such-rule'],
+      );
+      final before = _registerBytes(register);
+
+      expect(
+        () => arrange.run(
+          registerPath: register.path,
+          repoRoot: sandbox.path,
+          target: 'old-rule',
+          successor: 'successor',
+        ),
+        throwsA(
+          isA<DecisionMutationException>().having(
+            (error) => error.message,
+            'message',
+            contains('unknown local entry "no-such-rule"'),
+          ),
+        ),
+        reason: verb,
+      );
+      expect(_registerBytes(register), before, reason: verb);
+    }
+  });
+
   test('update never reads committed text', () {
     final target = _writeEntry(register, day: 1, slug: 'base-rule');
     _writeEntry(

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 
 import 'index_command.dart';
+import 'register_read.dart';
 import 'register_union.dart';
 import 'search.dart';
 import 'slug_limit_option.dart';
@@ -97,7 +98,17 @@ final class DecisionSearchCommand extends Command<int> {
   String get name => 'search';
 
   @override
-  String get description => 'Search decision registers for precedent.';
+  String get description =>
+      'Search decision registers for precedent.\n'
+      '\n'
+      'Exits 0 with the hits on stdout; an entry that does not parse and a '
+      'local edge\nthat does not resolve are reported on stderr.\n'
+      'Exits 1 with "error: <reason>" on stderr and nothing on stdout when a\n'
+      'register cannot be read or is ambiguous.\n'
+      'A malformed invocation is a usage error (64).';
+
+  @override
+  void printUsage() => _output.writeln(usage);
 
   @override
   FutureOr<int> run() {
@@ -119,26 +130,30 @@ final class DecisionSearchCommand extends Command<int> {
       usageException('at least one register directory is required');
     }
 
-    final result = _service.search(
-      query: query,
-      registerPaths: registerPaths,
-      slugLimits: slugLimits,
-      filters: DecisionSearchFilters(
-        statuses: results
-            .multiOption('status')
-            .map(_statusFilter)
-            .toList(growable: false),
-        dateFrom: dateFrom,
-        dateThrough: dateThrough,
-        decisionMakers: results.multiOption('decision-maker'),
-        slugs: results.multiOption('slug'),
-        surfaces: results.multiOption('surface'),
-        obsoletes: results.multiOption('obsoletes'),
-        updates: results.multiOption('updates'),
-        obsoletedBy: results.multiOption('obsoleted-by'),
-        updatedBy: results.multiOption('updated-by'),
+    final result = readOrRefuse(
+      _error,
+      () => _service.search(
+        query: query,
+        registerPaths: registerPaths,
+        slugLimits: slugLimits,
+        filters: DecisionSearchFilters(
+          statuses: results
+              .multiOption('status')
+              .map(_statusFilter)
+              .toList(growable: false),
+          dateFrom: dateFrom,
+          dateThrough: dateThrough,
+          decisionMakers: results.multiOption('decision-maker'),
+          slugs: results.multiOption('slug'),
+          surfaces: results.multiOption('surface'),
+          obsoletes: results.multiOption('obsoletes'),
+          updates: results.multiOption('updates'),
+          obsoletedBy: results.multiOption('obsoleted-by'),
+          updatedBy: results.multiOption('updated-by'),
+        ),
       ),
     );
+    if (result == null) return 1;
     for (final diagnostic in result.diagnostics) {
       _error.writeln(
         '${diagnostic.file}: [${diagnostic.ruleId}] ${diagnostic.message}',

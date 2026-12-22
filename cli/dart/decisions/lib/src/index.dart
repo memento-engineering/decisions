@@ -117,6 +117,9 @@ final class DecisionIndex {
   }
 
   /// Projects a previously parsed [union] into index schema 2.
+  ///
+  /// An authored reference that is the empty string names no target, and the
+  /// schema has no edge for it, so it is only in the union's diagnostics.
   factory DecisionIndex.fromUnion(DecisionRegisterUnion union) {
     final decisions = <IndexedDecision>[];
     for (final register in union.registers) {
@@ -131,7 +134,7 @@ final class DecisionIndex {
               targetSlug: edge.target.slug,
             ),
           for (final edge in register.graph.pendingFrom(entry.slug))
-            _resolvePending(edge, union),
+            if (edge.targetReference.isNotEmpty) _resolvePending(edge, union),
         ]..sort(_compareEdges);
 
         decisions.add(
@@ -164,7 +167,8 @@ final class DecisionIndex {
   /// All decisions in deterministic origin-register/slug order.
   final List<IndexedDecision> decisions;
 
-  /// Entries that could not be parsed, in deterministic file/rule/message order.
+  /// Entries that could not be parsed and local edges that do not resolve, in
+  /// deterministic file/rule/message order.
   final List<DecisionLintDiagnostic> diagnostics;
 
   /// Returns only decisions governing [rosterRelativePath].

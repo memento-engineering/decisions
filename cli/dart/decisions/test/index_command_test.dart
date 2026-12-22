@@ -393,4 +393,272 @@ register:
       }
     },
   );
+
+  group('index over a register with a dangling local edge', () {
+    late Directory sandbox;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    test('returns every readable entry and both diagnostics', () async {
+      expect(_overlongSlug, hasLength(81));
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      final overlong = _write(register, _overlongSlug);
+      final source = _write(
+        register,
+        'amending-rule',
+        title: 'Zebra crossings amend the long rule',
+        updates: _overlongSlug,
+      );
+      _write(register, 'clean-rule');
+      final message = 'authored reference "$_overlongSlug" does not resolve';
+
+      final bare = await _runCli(['index', register]);
+
+      expect(bare.code, 0);
+      expect(bare.err, isEmpty);
+      expect(const LineSplitter().convert(bare.out), [
+        'decisions: 2',
+        '- alpha#amending-rule [accepted]',
+        '- alpha#clean-rule [accepted]',
+        'diagnostics: 2',
+        '- $overlong: [entry.schema] invalid `slug`',
+        '- $source: [edge.dangling-local] $message',
+      ]);
+
+      final json = await _runCli(['index', '--json', register]);
+
+      expect(json.code, 0);
+      expect(json.err, isEmpty);
+      final decoded = jsonDecode(json.out) as Map<String, dynamic>;
+      final decisions = (decoded['decisions'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(decoded['spec'], 2);
+      expect(decisions.map((decision) => decision['slug']), [
+        'amending-rule',
+        'clean-rule',
+      ]);
+      expect(decisions.first['edges'], [
+        {
+          'kind': 'updates',
+          'reference': _overlongSlug,
+          'resolution': 'dangling',
+        },
+      ]);
+      expect(decisions.last['edges'], isEmpty);
+      expect(decoded['diagnostics'], [
+        {
+          'ruleId': 'entry.schema',
+          'file': overlong,
+          'message': 'invalid `slug`',
+        },
+        {'ruleId': 'edge.dangling-local', 'file': source, 'message': message},
+      ]);
+      expect(_indexSchema().validate(decoded).isValid, isTrue);
+    });
+
+    test('keeps the kind of a dangling obsoletes edge', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      _write(register, 'source-rule', obsoletes: 'missing-local');
+
+      final decoded = await _runJson(['index', register]);
+
+      final decision = (decoded['decisions'] as List<dynamic>).single as Map;
+      expect(decision['edges'], [
+        {
+          'kind': 'obsoletes',
+          'reference': 'missing-local',
+          'resolution': 'dangling',
+        },
+      ]);
+    });
+
+    test('reports an empty reference and lists no edge for it', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      final source = _write(register, 'source-rule', updates: '""');
+
+      final result = await _runCli(['index', '--json', register]);
+
+      expect(result.code, 0);
+      expect(result.err, isEmpty);
+      final decoded = jsonDecode(result.out) as Map<String, dynamic>;
+      expect(_indexSchema().validate(decoded).isValid, isTrue);
+      final decision = (decoded['decisions'] as List<dynamic>).single as Map;
+      expect(decision['slug'], 'source-rule');
+      expect(decision['edges'], isEmpty);
+      expect(decoded['diagnostics'], [
+        {
+          'ruleId': 'edge.dangling-local',
+          'file': source,
+          'message': 'authored reference "" does not resolve',
+        },
+      ]);
+    });
+  });
+
+  group('index over a register that cannot be read', () {
+    late Directory sandbox;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    for (final MapEntry(key: name, value: arrange) in _unreadable.entries) {
+      for (final flags in [
+        const <String>[],
+        const ['--json'],
+      ]) {
+        test(
+          'refuses $name ${flags.isEmpty ? 'bare' : 'with --json'}',
+          () async {
+            final unreadable = arrange(sandbox.path);
+
+            final result = await _runCli([
+              'index',
+              ...flags,
+              ...unreadable.registers,
+            ]);
+
+            expect(result.code, 1);
+            expect(result.out, isEmpty);
+            expect(result.err, _refusalNaming(unreadable.names));
+          },
+        );
+      }
+    }
+  });
+
+  test('index help states the refusal contract', () async {
+    final result = await _runCli(['index', '--help']);
+
+    expect(result.code, 0);
+    expect(result.err, isEmpty);
+    expect(
+      result.out.replaceAll(RegExp(r'\s+'), ' '),
+      contains(
+        'Exits 1 with "error: <reason>" on stderr and nothing on stdout',
+      ),
+    );
+  });
 }
+
+/// A kebab-case slug of 81 characters, one over the default limit.
+final _overlongSlug = '${'a' * 40}-${'b' * 40}';
+
+/// The published schema of the index's JSON document.
+JsonSchema _indexSchema() => JsonSchema.create(
+  jsonDecode(
+        File('../../../schema/decision-index.schema.json').readAsStringSync(),
+      )
+      as Map<String, Object?>,
+);
+
+/// Writes an accepted entry and returns its path.
+String _write(
+  String register,
+  String slug, {
+  String? title,
+  int spec = 1,
+  String? obsoletes,
+  String? updates,
+  String? legacyId,
+}) {
+  final file = File(p.join(register, '2026-01-01-$slug.md'))
+    ..createSync(recursive: true)
+    ..writeAsStringSync('''
+---
+status: accepted
+date: 2026-01-01
+decision-makers: [fixture]
+register:
+  spec: $spec
+  slug: $slug
+  surfaces: ["lib/**"]
+  obsoletes: [${obsoletes ?? ''}]
+  updates: [${updates ?? ''}]
+  obsoleted-by: null
+  updated-by: []
+  bead: null
+  legacy-id: ${legacyId ?? 'null'}
+---
+
+# ${title ?? slug}
+''');
+  return file.path;
+}
+
+/// A register no verb can read: its paths, and what the refusal must name.
+typedef _Unreadable = ({List<String> registers, List<String> names});
+
+/// Builds each unreadable register under a sandbox directory.
+final _unreadable = <String, _Unreadable Function(String sandbox)>{
+  'a duplicate reference': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    _write(register, 'first-rule', legacyId: 'A1');
+    _write(register, 'second-rule', legacyId: 'A1');
+    return (registers: [register], names: ['duplicate reference "A1"']);
+  },
+  'an unsupported spec': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    final file = _write(register, 'future-rule', spec: 2);
+    return (
+      registers: [register],
+      names: [file, 'unsupported decision spec 2'],
+    );
+  },
+  'a missing directory': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    return (
+      registers: [register],
+      names: ['$register: no such register directory'],
+    );
+  },
+  'a duplicate slug': (_) => (
+    registers: ['test/fixtures/duplicate_register'],
+    names: ['duplicate slug "repeat"'],
+  ),
+  'two registers of one origin name': (sandbox) {
+    final registers = [
+      for (final parent in ['one', 'two'])
+        p.join(sandbox, parent, 'alpha', 'docs', 'decisions'),
+    ];
+    for (final register in registers) {
+      _write(register, 'some-rule');
+    }
+    return (registers: registers, names: ['duplicate origin register "alpha"']);
+  },
+  'no inferable origin': (_) {
+    final root = p.rootPrefix(p.current);
+    return (
+      registers: [root],
+      names: ['cannot infer an origin register from "$root"'],
+    );
+  },
+  'an entry that is not UTF-8': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    final file = _write(register, 'some-rule');
+    File(file).writeAsBytesSync([0x2d, 0xff, 0xfe, 0xc3, 0x28]);
+    return (registers: [register], names: ['$file: ', 'decode']);
+  },
+  'an entry without read permission': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    final file = _write(register, 'some-rule');
+    expect(Process.runSync('chmod', ['000', file]).exitCode, 0);
+    return (registers: [register], names: ['$file: Permission denied']);
+  },
+};
+
+/// Matches one `error: ` line that holds every string of [names] and no
+/// exception class name.
+Matcher _refusalNaming(List<String> names) => allOf([
+  startsWith('error: '),
+  endsWith('\n'),
+  predicate<String>((text) => '\n'.allMatches(text).length == 1, 'is one line'),
+  isNot(contains('Exception')),
+  for (final name in names) contains(name),
+]);

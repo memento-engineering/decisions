@@ -328,6 +328,119 @@ void main() {
       ]);
     });
   });
+
+  group('a union over a dangling local edge', () {
+    late Directory sandbox;
+    late String dangling;
+    late String clean;
+    late String sourceFile;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decisions-dangling-');
+      dangling = p.join(sandbox.path, 'dangling_repo', 'docs', 'decisions');
+      clean = p.join(sandbox.path, 'clean_repo', 'docs', 'decisions');
+      sourceFile = _writeLimitEntry(
+        dangling,
+        'dangling-rule',
+        updates: ['no-such-rule'],
+      );
+      _writeLimitEntry(clean, 'base-rule');
+      _writeLimitEntry(clean, 'amending-rule', updates: ['base-rule']);
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    test('reports what lint reports and keeps the source entry', () {
+      final union = DecisionRegisterUnion.fromRegisterPaths([dangling]);
+      final diagnostic = union.diagnostics.single;
+      final linted = const DecisionLintService()
+          .lint(
+            registerPath: dangling,
+            repoRoot: p.join(sandbox.path, 'dangling_repo'),
+          )
+          .diagnostics
+          .singleWhere((d) => d.ruleId == 'edge.dangling-local');
+
+      expect(diagnostic.ruleId, 'edge.dangling-local');
+      expect(diagnostic.file, sourceFile);
+      expect(
+        diagnostic.message,
+        'authored reference "no-such-rule" does not resolve',
+      );
+      expect(diagnostic.message, linted.message);
+      expect(union.registers.single.graph.entries.keys, ['dangling-rule']);
+    });
+
+    test('reports a malformed local reference that lint calls invalid', () {
+      final register = p.join(sandbox.path, 'odd_repo', 'docs', 'decisions');
+      final file = _writeLimitEntry(
+        register,
+        'odd-rule',
+        updates: ['Not A Slug'],
+      );
+
+      final union = DecisionRegisterUnion.fromRegisterPaths([register]);
+      final linted = const DecisionLintService().lint(
+        registerPath: register,
+        repoRoot: p.join(sandbox.path, 'odd_repo'),
+      );
+
+      final diagnostic = union.diagnostics.single;
+      expect(diagnostic.ruleId, 'edge.dangling-local');
+      expect(diagnostic.file, file);
+      expect(
+        diagnostic.message,
+        'authored reference "Not A Slug" does not resolve',
+      );
+      final lintRules = linted.diagnostics.map((d) => d.ruleId);
+      expect(lintRules, contains('edge.invalid-reference'));
+      expect(lintRules, isNot(contains('edge.dangling-local')));
+    });
+
+    test('leaves the other register of the union unchanged', () {
+      List<(String, String, String, DecisionEdgeKind)> edgesOf(
+        DecisionGraph graph,
+      ) => [
+        for (final edge in graph.edges)
+          (edge.source.slug, edge.target.slug, edge.targetReference, edge.kind),
+      ];
+
+      final alone = DecisionRegisterUnion.fromRegisterPaths([
+        clean,
+      ]).findRegister('clean_repo')!.graph;
+      final union = DecisionRegisterUnion.fromRegisterPaths([dangling, clean]);
+      final together = union.findRegister('clean_repo')!.graph;
+
+      expect(together.entries.keys, ['amending-rule', 'base-rule']);
+      expect(together.entries.keys, alone.entries.keys);
+      expect(edgesOf(together), hasLength(1));
+      expect(edgesOf(together), edgesOf(alone));
+      expect(together.pendingEdges, isEmpty);
+      expect(union.diagnostics.map((d) => d.file), [sourceFile]);
+    });
+
+    test('a roster still skips the register', () {
+      final roster = DecisionRegisterRoster.fromRegisterPaths([
+        dangling,
+        clean,
+      ]);
+
+      expect(roster.registers.map((r) => r.originRegister), ['clean_repo']);
+    });
+
+    test('readDecisionGraph still throws', () {
+      expect(
+        () => readDecisionGraph(dangling),
+        throwsA(
+          isA<DecisionGraphException>().having(
+            (error) => error.message,
+            'message',
+            contains('unknown local entry "no-such-rule"'),
+          ),
+        ),
+      );
+    });
+  });
 }
 
 /// The entries that held no bead when this list was written. It never grows:

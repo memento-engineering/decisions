@@ -47,7 +47,11 @@ final class DecisionEdge {
   final DecisionEdgeKind kind;
 }
 
-/// One authored cross-register edge awaiting a roster-aware resolver.
+/// One authored edge whose target this register does not resolve.
+///
+/// It is a cross-register edge awaiting a roster-aware resolver or, in a graph
+/// built by [DecisionGraph.reportingUnresolved], a local edge whose target is
+/// absent.
 final class PendingDecisionEdge {
   /// Creates a pending edge.
   const PendingDecisionEdge({
@@ -59,7 +63,8 @@ final class PendingDecisionEdge {
   /// The entry that authored the edge.
   final DecisionEntry source;
 
-  /// The unresolved `<repo>#<slug>` reference.
+  /// The unresolved reference as written: `<repo>#<slug>`, or a local slug or
+  /// legacy id in a graph built by [DecisionGraph.reportingUnresolved].
   final String targetReference;
 
   /// Whether this edge obsoletes or updates its target.
@@ -81,7 +86,30 @@ class DecisionGraphException implements Exception {
 /// An immutable navigable graph over one parsed decision register.
 final class DecisionGraph {
   /// Resolves [entries] by slug and legacy id and builds typed relations.
-  factory DecisionGraph(Iterable<DecisionEntry> entries) {
+  ///
+  /// Throws a [DecisionGraphException] on a duplicate slug, on a duplicate
+  /// reference and on a local reference that does not resolve.
+  factory DecisionGraph(Iterable<DecisionEntry> entries) =>
+      DecisionGraph._build(entries, onUnresolved: null);
+
+  /// Builds the graph as the default constructor does, but reports a local
+  /// reference that does not resolve instead of throwing.
+  ///
+  /// [onUnresolved] is called once for each such authored reference, and the
+  /// edge is kept in [pendingEdges]. Duplicate slugs and duplicate references
+  /// still throw a [DecisionGraphException], before any call. This is for
+  /// readers only: force recorded from a graph with a missing edge could be
+  /// wrong.
+  factory DecisionGraph.reportingUnresolved(
+    Iterable<DecisionEntry> entries, {
+    required void Function(DecisionEntry source, String reference) onUnresolved,
+  }) => DecisionGraph._build(entries, onUnresolved: onUnresolved);
+
+  factory DecisionGraph._build(
+    Iterable<DecisionEntry> entries, {
+    required void Function(DecisionEntry source, String reference)?
+    onUnresolved,
+  }) {
     final entryList = List<DecisionEntry>.unmodifiable(entries);
     final bySlug = <String, DecisionEntry>{};
 
@@ -120,6 +148,7 @@ final class DecisionGraph {
         byReference: byReference,
         edges: edges,
         pendingEdges: pendingEdges,
+        onUnresolved: onUnresolved,
       );
       _addEdges(
         source: source,
@@ -128,6 +157,7 @@ final class DecisionGraph {
         byReference: byReference,
         edges: edges,
         pendingEdges: pendingEdges,
+        onUnresolved: onUnresolved,
       );
     }
 
@@ -160,7 +190,9 @@ final class DecisionGraph {
   /// Every edge resolved inside this register.
   List<DecisionEdge> get edges => _edges;
 
-  /// Cross-register edges awaiting a multi-register resolver.
+  /// Cross-register edges awaiting a multi-register resolver and, in a graph
+  /// built by [DecisionGraph.reportingUnresolved], local edges that do not
+  /// resolve.
   List<PendingDecisionEdge> get pendingEdges => _pendingEdges;
 
   /// Resolves a local slug or legacy id.
@@ -199,7 +231,9 @@ final class DecisionGraph {
     );
   }
 
-  /// Pending cross-register edges authored by [reference].
+  /// The [pendingEdges] authored by [reference], optionally restricted by
+  /// [kind]: cross-register edges and, in a graph built by
+  /// [DecisionGraph.reportingUnresolved], local edges that do not resolve.
   List<PendingDecisionEdge> pendingFrom(
     String reference, {
     DecisionEdgeKind? kind,
@@ -265,6 +299,8 @@ final class DecisionGraph {
     required Map<String, DecisionEntry> byReference,
     required List<DecisionEdge> edges,
     required List<PendingDecisionEdge> pendingEdges,
+    required void Function(DecisionEntry source, String reference)?
+    onUnresolved,
   }) {
     for (final reference in references) {
       if (reference.contains('#')) {
@@ -280,9 +316,20 @@ final class DecisionGraph {
 
       final target = byReference[reference];
       if (target == null) {
-        throw DecisionGraphException(
-          '"${source.slug}" points at unknown local entry "$reference"',
+        if (onUnresolved == null) {
+          throw DecisionGraphException(
+            '"${source.slug}" points at unknown local entry "$reference"',
+          );
+        }
+        onUnresolved(source, reference);
+        pendingEdges.add(
+          PendingDecisionEdge(
+            source: source,
+            targetReference: reference,
+            kind: kind,
+          ),
         );
+        continue;
       }
       edges.add(
         DecisionEdge(

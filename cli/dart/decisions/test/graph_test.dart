@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:decisions/decisions.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 const _selfHostedRegister = '../../../docs/decisions';
 const _fixtureRegister = 'test/fixtures/graph_register';
 const _danglingRegister = 'test/fixtures/dangling_register';
+const _duplicateRegister = 'test/fixtures/duplicate_register';
 
 void main() {
   group('DecisionGraph over a fixture register', () {
@@ -92,6 +94,106 @@ void main() {
     });
   });
 
+  group('DecisionGraph.reportingUnresolved', () {
+    test('reports an unresolved local reference and keeps it pending', () {
+      final reported = <(String, String)>[];
+      final graph = DecisionGraph.reportingUnresolved(
+        readRegister(_danglingRegister),
+        onUnresolved: (source, reference) =>
+            reported.add((source.slug, reference)),
+      );
+
+      expect(reported, [('dangling-source', 'missing-local')]);
+      expect(graph.edges, isEmpty);
+      final pending = graph.pendingFrom('dangling-source').single;
+      expect(pending.kind, DecisionEdgeKind.updates);
+      expect(pending.targetReference, 'missing-local');
+      expect(pending.source, same(graph.entry('dangling-source')));
+      expect(graph.pendingEdges, [same(pending)]);
+    });
+
+    test('keeps the kind of each unresolved reference', () {
+      final register = Directory.systemTemp.createTempSync('decisions-graph-');
+      addTearDown(() => register.deleteSync(recursive: true));
+      _writeLegacyEntry(
+        register,
+        'source-rule',
+        obsoletes: 'missing-old',
+        updates: 'missing-base',
+      );
+      final reported = <String>[];
+
+      final graph = DecisionGraph.reportingUnresolved(
+        readRegister(register.path),
+        onUnresolved: (_, reference) => reported.add(reference),
+      );
+
+      expect(reported, unorderedEquals(['missing-old', 'missing-base']));
+      expect(
+        graph
+            .pendingFrom('source-rule')
+            .map((edge) => (edge.kind, edge.targetReference)),
+        unorderedEquals([
+          (DecisionEdgeKind.obsoletes, 'missing-old'),
+          (DecisionEdgeKind.updates, 'missing-base'),
+        ]),
+      );
+    });
+
+    test('matches the default constructor when every local edge resolves', () {
+      final entries = readRegister(_fixtureRegister);
+      final expected = DecisionGraph(entries);
+      final graph = DecisionGraph.reportingUnresolved(
+        entries,
+        onUnresolved: _failOnUnresolved,
+      );
+
+      expect(
+        graph.edges.map(
+          (edge) => (edge.source, edge.target, edge.targetReference, edge.kind),
+        ),
+        expected.edges.map(
+          (edge) => (edge.source, edge.target, edge.targetReference, edge.kind),
+        ),
+      );
+      expect(
+        graph.pendingEdges.map(
+          (edge) => (edge.source, edge.targetReference, edge.kind),
+        ),
+        expected.pendingEdges.map(
+          (edge) => (edge.source, edge.targetReference, edge.kind),
+        ),
+      );
+    });
+
+    test('throws on a duplicate slug without calling the callback', () {
+      expect(
+        () => DecisionGraph.reportingUnresolved(
+          readRegister(_duplicateRegister),
+          onUnresolved: _failOnUnresolved,
+        ),
+        _throwsGraphError('duplicate slug "repeat"'),
+      );
+    });
+
+    test('throws on a duplicate reference without calling the callback', () {
+      final register = Directory.systemTemp.createTempSync('decisions-graph-');
+      addTearDown(() => register.deleteSync(recursive: true));
+      // The first entry also dangles, so a callback made before the duplicate
+      // check would be seen.
+      _writeLegacyEntry(register, 'first-rule', updates: 'missing-local');
+      _writeLegacyEntry(register, 'second-rule');
+
+      expect(
+        () => DecisionGraph.reportingUnresolved(
+          readRegister(register.path),
+          onUnresolved: _failOnUnresolved,
+        ),
+        _throwsGraphError('duplicate reference "A1"'),
+      );
+    });
+  });
+
   test('self-hosted register reports seven updates and binding force', () {
     final graph = DecisionGraph(readRegister(_selfHostedRegister));
     final updatedBy = graph
@@ -115,4 +217,43 @@ void main() {
     expect(graph.forceOf('the-decision-register'), DecisionForce.binding);
     expect(graph.isBinding('the-decision-register'), isTrue);
   });
+}
+
+void _failOnUnresolved(DecisionEntry source, String reference) =>
+    fail('${source.slug} reported "$reference"');
+
+Matcher _throwsGraphError(String message) => throwsA(
+  isA<DecisionGraphException>().having(
+    (error) => error.message,
+    'message',
+    contains(message),
+  ),
+);
+
+/// Writes an accepted entry [slug] whose `legacy-id` is `A1`.
+void _writeLegacyEntry(
+  Directory register,
+  String slug, {
+  String? obsoletes,
+  String? updates,
+}) {
+  File(p.join(register.path, '2026-01-01-$slug.md')).writeAsStringSync('''
+---
+status: accepted
+date: 2026-01-01
+decision-makers: [fixture]
+register:
+  spec: 1
+  slug: $slug
+  surfaces: ["lib/**"]
+  obsoletes: [${obsoletes ?? ''}]
+  updates: [${updates ?? ''}]
+  obsoleted-by: null
+  updated-by: []
+  bead: null
+  legacy-id: A1
+---
+
+# $slug
+''');
 }

@@ -125,7 +125,7 @@ final class DecisionSearchHit {
   };
 }
 
-/// Search hits plus any malformed-entry diagnostics retained by the union.
+/// Search hits plus the diagnostics retained by the union.
 final class DecisionSearchResult {
   /// Creates a result in deterministic order.
   DecisionSearchResult({
@@ -137,7 +137,8 @@ final class DecisionSearchResult {
   /// Matching decisions in origin-register/slug order.
   final List<DecisionSearchHit> hits;
 
-  /// Entries omitted because they could not be parsed.
+  /// Entries omitted because they could not be parsed, and local edges that do
+  /// not resolve, whose source entries are still searched.
   final List<DecisionLintDiagnostic> diagnostics;
 }
 

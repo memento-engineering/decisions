@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 
 import 'index.dart';
+import 'register_read.dart';
 import 'register_union.dart';
 import 'slug_limit_option.dart';
 
@@ -14,7 +15,8 @@ typedef RegisterPathResolver = Iterable<String> Function();
 /// Emits a structured decision index over explicit or resolved registers.
 final class IndexCommand extends Command<int> {
   /// Creates the command, writing the readable summary, or JSON under
-  /// `--json`, to [output] or standard output.
+  /// `--json`, to [output] or standard output, and a refusal to [error] or
+  /// standard error.
   ///
   /// Explicit positional paths win. When argv carries none, [registerPaths]
   /// is invoked at run time; omitting it preserves the tier-1 zero-path
@@ -22,9 +24,11 @@ final class IndexCommand extends Command<int> {
   /// `--max-slug-length` names one for the run.
   IndexCommand({
     StringSink? output,
+    StringSink? error,
     RegisterPathResolver? registerPaths,
     DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
   }) : _output = output ?? stdout,
+       _error = error ?? stderr,
        _registerPaths = registerPaths,
        _slugLimits = slugLimits {
     argParser
@@ -46,6 +50,7 @@ final class IndexCommand extends Command<int> {
   }
 
   final StringSink _output;
+  final StringSink _error;
   final RegisterPathResolver? _registerPaths;
   final DecisionSlugLimits _slugLimits;
 
@@ -55,7 +60,16 @@ final class IndexCommand extends Command<int> {
   @override
   String get description =>
       'Index one or more decision-register directories: a readable summary, '
-      'or JSON under --json.';
+      'or JSON under --json.\n'
+      '\n'
+      'Exits 0 with the index on stdout; an entry that does not parse and a '
+      'local\nedge that does not resolve are reported in the result\'s '
+      'diagnostics.\nExits 1 with "error: <reason>" on stderr and nothing on '
+      'stdout when a\nregister cannot be read or is ambiguous.\n'
+      'A malformed invocation is a usage error (64).';
+
+  @override
+  void printUsage() => _output.writeln(usage);
 
   @override
   FutureOr<int> run() {
@@ -70,15 +84,14 @@ final class IndexCommand extends Command<int> {
     }
 
     final surface = results.option('surface');
-    final DecisionRegisterUnion union;
-    try {
-      union = DecisionRegisterUnion.fromRegisterPaths(
+    final union = readOrRefuse(
+      _error,
+      () => DecisionRegisterUnion.fromRegisterPaths(
         registerPaths,
         slugLimits: slugLimits,
-      );
-    } on DecisionRegisterUnionException catch (error) {
-      throw DecisionIndexException(error.message);
-    }
+      ),
+    );
+    if (union == null) return 1;
     if (surface != null) {
       final register = decisionSurfaceRegister(surface);
       if (union.findRegister(register) == null) {
