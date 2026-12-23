@@ -1,14 +1,17 @@
-/// Compares the hand-written [DecisionGraph] with the verified graph of
-/// `package:decisions_graph`, over one list of entries, and generates such
-/// lists.
+/// Compares the hand-written graph of `reference_graph.dart` with the verified
+/// graph of `package:decisions_graph` and with [DecisionGraph], the adapter
+/// over it, on one list of entries, and generates such lists.
 ///
-/// The hand-written side is used through its public API only.
+/// The hand-written side and the adapter are used through their public APIs
+/// only.
 library;
 
 import 'dart:math';
 
 import 'package:decisions/decisions.dart';
 import 'package:decisions_graph/decisions_graph.dart' as v;
+
+import 'reference_graph.dart' as ref;
 
 /// The two sides differ.
 final class Disagreement implements Exception {
@@ -71,7 +74,7 @@ v.Entry toVerified(DecisionEntry entry) {
     entry.slug,
     entry.file,
     legacyId == null ? const v.None<String>() : v.Some<String>(legacyId),
-    // As DecisionGraph.forceOf reads the status string.
+    // As ref.DecisionGraph.forceOf reads the status string.
     switch (entry.status) {
       'accepted' => const v.StatusAccepted(),
       'deprecated' => const v.StatusDeprecated(),
@@ -85,7 +88,7 @@ v.Entry toVerified(DecisionEntry entry) {
   );
 }
 
-/// As DecisionGraph._addEdges reads a reference.
+/// As ref.DecisionGraph._addEdges reads a reference.
 v.ValueSeq<v.Reference> _references(List<String> references) =>
     v.ValueSeq<v.Reference>([
       for (final text in references)
@@ -94,7 +97,7 @@ v.ValueSeq<v.Reference> _references(List<String> references) =>
             : v.LocalReference(text),
     ]);
 
-/// The message graph.dart would throw for [error].
+/// The message the hand-written graph would throw for [error].
 String messageOf(v.GraphError error) => switch (error) {
   v.DuplicateSlug(:final slug, :final first, :final second) =>
     'duplicate slug "$slug" in "${first.file}" and "${second.file}"',
@@ -113,6 +116,14 @@ String messageOf(v.GraphError error) => switch (error) {
 typedef _Outcome = ({bool failed, Object? value});
 
 _Outcome _hand(Object? Function() run) {
+  try {
+    return (failed: false, value: run());
+  } on ref.DecisionGraphException catch (exception) {
+    return (failed: true, value: exception.message);
+  }
+}
+
+_Outcome _adapted(Object? Function() run) {
   try {
     return (failed: false, value: run());
   } on DecisionGraphException catch (exception) {
@@ -183,9 +194,9 @@ final class _Comparison {
     final lenient = v.buildGraph(entries, v.UnresolvedMode.keepUnresolved);
 
     // The default constructor.
-    DecisionGraph? strictGraph;
+    ref.DecisionGraph? strictGraph;
     final strictOutcome = _hand(() {
-      strictGraph = DecisionGraph(input);
+      strictGraph = ref.DecisionGraph(input);
       return 'built';
     });
     sameOutcome(
@@ -201,9 +212,9 @@ final class _Comparison {
 
     // reportingUnresolved, with the calls it makes.
     final calls = <List<Object?>>[];
-    DecisionGraph? lenientGraph;
+    ref.DecisionGraph? lenientGraph;
     final lenientOutcome = _hand(() {
-      lenientGraph = DecisionGraph.reportingUnresolved(
+      lenientGraph = ref.DecisionGraph.reportingUnresolved(
         input,
         onUnresolved: (source, reference) => calls.add([source, reference]),
       );
@@ -227,8 +238,40 @@ final class _Comparison {
     });
     if (calls.isNotEmpty) tally.saw('onUnresolved called');
 
+    // The adapter, built both ways.
+    DecisionGraph? strictAdapter;
+    sameOutcome(
+      'construction (default), adapter',
+      strictOutcome,
+      _adapted(() {
+        strictAdapter = DecisionGraph(input);
+        return 'built';
+      }),
+    );
+    final adapterCalls = <List<Object?>>[];
+    DecisionGraph? lenientAdapter;
+    sameOutcome(
+      'construction (reportingUnresolved), adapter',
+      lenientOutcome,
+      _adapted(() {
+        lenientAdapter = DecisionGraph.reportingUnresolved(
+          input,
+          onUnresolved: (source, reference) =>
+              adapterCalls.add([source, reference]),
+        );
+        return 'built';
+      }),
+    );
+    same('onUnresolved calls, adapter', calls, adapterCalls);
+
     if (strict case v.Ok(value: final graph)) {
       compareBuilt('default', strictGraph!, graph);
+      compareAdapter(
+        'default',
+        strictGraph!,
+        strictAdapter!,
+        _referencesOf(input),
+      );
     }
     var edges = 0;
     var pending = 0;
@@ -236,6 +279,12 @@ final class _Comparison {
     var onCycles = 0;
     if (lenient case v.Ok(value: final graph)) {
       final sizes = compareBuilt('reportingUnresolved', lenientGraph!, graph);
+      compareAdapter(
+        'reportingUnresolved',
+        lenientGraph!,
+        lenientAdapter!,
+        _referencesOf(input),
+      );
       edges = graph.edges.length;
       pending = graph.pendingEdges.length;
       cycles = sizes.length;
@@ -257,14 +306,25 @@ final class _Comparison {
     );
   }
 
+  /// Every reference [input] holds, and some that may name nothing.
+  static Set<String> _referencesOf(List<DecisionEntry> input) => {
+    for (final entry in input) entry.slug,
+    for (final entry in input) ?entry.legacyId,
+    for (final entry in input) ...entry.obsoletes,
+    for (final entry in input) ...entry.updates,
+    'no-such-entry',
+    'elsewhere#no-such-entry',
+    '',
+  };
+
   /// The input entry that [slug] names in a built [graph].
   DecisionEntry _entryWithSlug(v.Graph graph, String slug) =>
       original[graph.references[slug]]!;
 
   /// Compares two built graphs and returns the size of each obsoletes cycle.
-  List<int> compareBuilt(String mode, DecisionGraph hand, v.Graph graph) {
+  List<int> compareBuilt(String mode, ref.DecisionGraph hand, v.Graph graph) {
     DecisionEntry named(String slug) => _entryWithSlug(graph, slug);
-    List<Object?> edgeViews(Iterable<DecisionEdge> edges) => [
+    List<Object?> edgeViews(Iterable<ref.DecisionEdge> edges) => [
       for (final edge in edges)
         [edge.source, edge.target, edge.targetReference, edge.kind.name],
     ];
@@ -277,7 +337,7 @@ final class _Comparison {
           edge.kind.name,
         ],
     ];
-    List<Object?> pendingViews(Iterable<PendingDecisionEdge> edges) => [
+    List<Object?> pendingViews(Iterable<ref.PendingDecisionEdge> edges) => [
       for (final edge in edges)
         [edge.source, edge.targetReference, edge.kind.name],
     ];
@@ -310,16 +370,7 @@ final class _Comparison {
       tally.saw('pending ${edge.reason.name}');
     }
 
-    final references = <String>{
-      for (final entry in input) entry.slug,
-      for (final entry in input) ?entry.legacyId,
-      // References that may name nothing.
-      for (final entry in input) ...entry.obsoletes,
-      for (final entry in input) ...entry.updates,
-      'no-such-entry',
-      'elsewhere#no-such-entry',
-      '',
-    };
+    final references = _referencesOf(input);
     for (final reference in references) {
       compareReference(
         mode,
@@ -340,11 +391,12 @@ final class _Comparison {
   void compareReference(
     String mode,
     String reference,
-    DecisionGraph hand,
+    ref.DecisionGraph hand,
     v.Graph graph, {
-    required List<Object?> Function(Iterable<DecisionEdge>) edgeViews,
+    required List<Object?> Function(Iterable<ref.DecisionEdge>) edgeViews,
     required List<Object?> Function(Iterable<v.Edge>) provedEdgeViews,
-    required List<Object?> Function(Iterable<PendingDecisionEdge>) pendingViews,
+    required List<Object?> Function(Iterable<ref.PendingDecisionEdge>)
+    pendingViews,
     required List<Object?> Function(Iterable<v.PendingEdge>) provedPendingViews,
     required DecisionEntry Function(String) named,
   }) {
@@ -362,7 +414,10 @@ final class _Comparison {
       _proved(v.entryOf(graph, reference), (entry) => original[entry]),
     );
 
-    for (final kind in <DecisionEdgeKind?>[null, ...DecisionEdgeKind.values]) {
+    for (final kind in <ref.DecisionEdgeKind?>[
+      null,
+      ...ref.DecisionEdgeKind.values,
+    ]) {
       final v.Option<v.EdgeKind> filter = kind == null
           ? const v.None<v.EdgeKind>()
           : v.Some<v.EdgeKind>(v.EdgeKind.values.byName(kind.name));
@@ -418,63 +473,170 @@ final class _Comparison {
 
   /// The hand-written getter returns each cycle once, as a group of entries,
   /// with members sorted by slug and groups by their first slug. The verified
-  /// function returns one record for each entry on a cycle, in register order,
-  /// holding the slugs that share its cycle, also in register order. So the
-  /// groups are the distinct `members` of the records: the same fact. Sorting
-  /// them as the getter does must give its result exactly.
+  /// function also returns each cycle once, holding its members in register
+  /// order, and orders the cycles by their first member in the register. So
+  /// sorting its result as the getter does must give the getter's result
+  /// exactly.
   List<int> compareCycles(
     String mode,
-    DecisionGraph hand,
+    ref.DecisionGraph hand,
     v.Graph graph,
     DecisionEntry Function(String) named,
   ) {
-    final records = v.obsoletesCycles(graph).toList();
-    final membersOf = <String, List<String>>{
-      for (final record in records) record.entry: record.members.toList(),
-    };
+    final records = [
+      for (final record in v.obsoletesCycles(graph)) record.members.toList(),
+    ];
     final registerOrder = [for (final entry in graph.entries) entry.slug];
 
     // The shape the verified records promise.
-    same(
-      '$mode: cycle records, one per entry in register order',
-      registerOrder.where(membersOf.containsKey).toList(),
-      [for (final record in records) record.entry],
-    );
-    for (final record in records) {
-      final members = record.members.toList();
+    for (final members in records) {
       same(
-        '$mode: members of "${record.entry}" in register order, itself among '
-        'them',
+        '$mode: cycle members in register order',
         registerOrder.where(members.toSet().contains).toList(),
         members,
       );
-      same(
-        '$mode: "${record.entry}" is a member of its own cycle',
-        true,
-        members.contains(record.entry),
-      );
-      for (final member in members) {
-        same(
-          '$mode: "$member" shares the cycle of "${record.entry}"',
-          members,
-          membersOf[member],
-        );
-      }
     }
+    final firsts = [for (final members in records) members.first];
+    same(
+      '$mode: cycles ordered by first member, each once',
+      registerOrder.where(firsts.toSet().contains).toList(),
+      firsts,
+    );
+    same(
+      '$mode: no entry is on two cycles',
+      records.expand((members) => members).toSet().length,
+      records.fold<int>(0, (sum, members) => sum + members.length),
+    );
 
-    final groups = <String, List<String>>{};
-    for (final members in membersOf.values) {
-      final sorted = [...members]..sort();
-      groups[sorted.first] = sorted;
-    }
+    final groups = [
+      for (final members in records) [...members]..sort(),
+    ]..sort((a, b) => a.first.compareTo(b.first));
     final regrouped = [
-      for (final first in groups.keys.toList()..sort())
-        [for (final slug in groups[first]!) named(slug)],
+      for (final group in groups) [for (final slug in group) named(slug)],
     ];
     same('$mode: obsoletesCycles', [
       for (final group in hand.obsoletesCycles) [...group],
     ], regrouped);
     return [for (final group in regrouped) group.length];
+  }
+
+  /// Compares every observable of the adapter with the hand-written graph,
+  /// reference by reference over [references].
+  void compareAdapter(
+    String mode,
+    ref.DecisionGraph hand,
+    DecisionGraph adapter,
+    Set<String> references,
+  ) {
+    List<Object?> handEdges(Iterable<ref.DecisionEdge> edges) => [
+      for (final edge in edges)
+        [edge.source, edge.target, edge.targetReference, edge.kind.name],
+    ];
+    List<Object?> edges(Iterable<DecisionEdge> edges) => [
+      for (final edge in edges)
+        [edge.source, edge.target, edge.targetReference, edge.kind.name],
+    ];
+    List<Object?> handPending(Iterable<ref.PendingDecisionEdge> edges) => [
+      for (final edge in edges)
+        [edge.source, edge.targetReference, edge.kind.name],
+    ];
+    List<Object?> pending(Iterable<PendingDecisionEdge> edges) => [
+      for (final edge in edges)
+        [edge.source, edge.targetReference, edge.kind.name],
+    ];
+    List<Object?> groups(List<List<DecisionEntry>> cycles) => [
+      for (final group in cycles) [...group],
+    ];
+
+    final at = '$mode, adapter';
+    same(
+      '$at: entries, keys',
+      hand.entries.keys.toList(),
+      adapter.entries.keys.toList(),
+    );
+    same(
+      '$at: entries, values',
+      hand.entries.values.toList(),
+      adapter.entries.values.toList(),
+    );
+    same('$at: edges', handEdges(hand.edges), edges(adapter.edges));
+    same(
+      '$at: pendingEdges',
+      handPending(hand.pendingEdges),
+      pending(adapter.pendingEdges),
+    );
+    same(
+      '$at: obsoletesCycles',
+      groups(hand.obsoletesCycles),
+      groups(adapter.obsoletesCycles),
+    );
+
+    for (final reference in references) {
+      void outcome(
+        String what,
+        Object? Function() handWritten,
+        Object? Function() adapted,
+      ) => sameOutcome(
+        '$at, "$reference": $what',
+        _hand(handWritten),
+        _adapted(adapted),
+      );
+
+      outcome(
+        'findEntry',
+        () => hand.findEntry(reference),
+        () => adapter.findEntry(reference),
+      );
+      outcome(
+        'entry',
+        () => hand.entry(reference),
+        () => adapter.entry(reference),
+      );
+      for (final kind in <DecisionEdgeKind?>[
+        null,
+        ...DecisionEdgeKind.values,
+      ]) {
+        final handKind = kind == null
+            ? null
+            : ref.DecisionEdgeKind.values.byName(kind.name);
+        final label = kind?.name ?? 'any';
+        outcome(
+          'outgoingFrom $label',
+          () => handEdges(hand.outgoingFrom(reference, kind: handKind)),
+          () => edges(adapter.outgoingFrom(reference, kind: kind)),
+        );
+        outcome(
+          'incomingTo $label',
+          () => handEdges(hand.incomingTo(reference, kind: handKind)),
+          () => edges(adapter.incomingTo(reference, kind: kind)),
+        );
+        outcome(
+          'pendingFrom $label',
+          () => handPending(hand.pendingFrom(reference, kind: handKind)),
+          () => pending(adapter.pendingFrom(reference, kind: kind)),
+        );
+      }
+      outcome(
+        'obsoletedBy',
+        () => hand.obsoletedBy(reference),
+        () => adapter.obsoletedBy(reference),
+      );
+      outcome(
+        'updatedBy',
+        () => hand.updatedBy(reference),
+        () => adapter.updatedBy(reference),
+      );
+      outcome(
+        'forceOf',
+        () => hand.forceOf(reference).name,
+        () => adapter.forceOf(reference).name,
+      );
+      outcome(
+        'isBinding',
+        () => hand.isBinding(reference),
+        () => adapter.isBinding(reference),
+      );
+    }
   }
 }
 

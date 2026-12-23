@@ -14,8 +14,8 @@ environment:
 
 dependencies:
   args: ^2.6.0
-  # The decision graph generated from its Dafny spec, which the tests compare
-  # with lib/src/graph.dart. The path is absolute on purpose: a relative one
+  # The decision graph generated from its Dafny spec, which lib/src/graph.dart
+  # adapts to this package's API. The path is absolute on purpose: a relative one
   # breaks tools that copy this package into a sandbox. It names one machine's
   # checkout, so this is for a local branch only.
   decisions_graph:

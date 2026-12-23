@@ -3,28 +3,10 @@ import 'package:decisions_graph/decisions_graph.dart' as verified;
 import 'entry.dart';
 
 /// The two authored relation types in a decision register.
-enum DecisionEdgeKind {
-  /// The source entirely replaces the target.
-  obsoletes,
-
-  /// The source substantively amends a target that remains in force.
-  updates,
-}
+typedef DecisionEdgeKind = verified.EdgeKind;
 
 /// Force derived for an entry in a [DecisionGraph].
-enum DecisionForce {
-  /// The entry remains in force.
-  binding,
-
-  /// A resolved authored edge replaces the entry.
-  superseded,
-
-  /// The entry has an explicit deprecated status.
-  vacated,
-
-  /// The entry has an explicit rejected status.
-  rejected,
-}
+typedef DecisionForce = verified.Force;
 
 /// One authored edge whose target resolves inside this register.
 final class DecisionEdge {
@@ -132,7 +114,7 @@ final class DecisionGraph {
           source: bySlug[edge.source]!,
           target: bySlug[edge.target]!,
           targetReference: edge.reference,
-          kind: _kind(edge.kind),
+          kind: edge.kind,
         ),
     };
     final pendingEdges = {
@@ -140,7 +122,7 @@ final class DecisionGraph {
         edge: PendingDecisionEdge(
           source: bySlug[edge.source]!,
           targetReference: edge.reference,
-          kind: _kind(edge.kind),
+          kind: edge.kind,
         ),
     };
     for (final edge in graph.pendingEdges) {
@@ -200,16 +182,12 @@ final class DecisionGraph {
   /// Resolved edges authored by [reference], optionally restricted by [kind].
   List<DecisionEdge> outgoingFrom(String reference, {DecisionEdgeKind? kind}) =>
       _edgesOf(
-        _valueOf(
-          verified.outgoingFrom(_graph, reference, _verifiedFilter(kind)),
-        ),
+        _valueOf(verified.outgoingFrom(_graph, reference, _option(kind))),
       );
 
   /// Resolved edges targeting [reference], optionally restricted by [kind].
   List<DecisionEdge> incomingTo(String reference, {DecisionEdgeKind? kind}) =>
-      _edgesOf(
-        _valueOf(verified.incomingTo(_graph, reference, _verifiedFilter(kind))),
-      );
+      _edgesOf(_valueOf(verified.incomingTo(_graph, reference, _option(kind))));
 
   /// The [pendingEdges] authored by [reference], optionally restricted by
   /// [kind]: cross-register edges and, in a graph built by
@@ -218,7 +196,7 @@ final class DecisionGraph {
     String reference, {
     DecisionEdgeKind? kind,
   }) => _pendingEdgesOf(
-    _valueOf(verified.pendingFrom(_graph, reference, _verifiedFilter(kind))),
+    _valueOf(verified.pendingFrom(_graph, reference, _option(kind))),
   );
 
   /// Entries that entirely replace [reference].
@@ -236,12 +214,7 @@ final class DecisionGraph {
   /// does not remove force. Deprecated and rejected remain explicit
   /// non-binding status states.
   DecisionForce forceOf(String reference) =>
-      switch (_valueOf(verified.forceOf(_graph, reference))) {
-        verified.Force.binding => DecisionForce.binding,
-        verified.Force.superseded => DecisionForce.superseded,
-        verified.Force.vacated => DecisionForce.vacated,
-        verified.Force.rejected => DecisionForce.rejected,
-      };
+      _valueOf(verified.forceOf(_graph, reference));
 
   /// Whether [reference] remains in force according to the graph.
   bool isBinding(String reference) =>
@@ -255,14 +228,12 @@ final class DecisionGraph {
   /// a member of a group replaces, but that is not on the cycle, is left out.
   /// Entries are sorted by slug, and groups by their first slug.
   List<List<DecisionEntry>> get obsoletesCycles {
-    // The verified check gives one record per entry on a cycle, in register
-    // order. The records of one cycle carry equal members.
-    final groups = {
-      for (final cycle in verified.obsoletesCycles(_graph)) cycle.members,
-    };
-    final sorted = [for (final group in groups) group.toList()..sort()]
-      ..sort((a, b) => a.first.compareTo(b.first));
-    return List<List<DecisionEntry>>.unmodifiable(sorted.map(_entriesOf));
+    // The verified check gives each cycle once, its members in register order.
+    final groups = [
+      for (final cycle in verified.obsoletesCycles(_graph))
+        cycle.members.toList()..sort(),
+    ]..sort((a, b) => a.first.compareTo(b.first));
+    return List<List<DecisionEntry>>.unmodifiable(groups.map(_entriesOf));
   }
 
   List<DecisionEntry> _entriesOf(Iterable<String> slugs) =>
@@ -278,17 +249,14 @@ final class DecisionGraph {
   );
 }
 
-verified.Entry _verifiedEntry(DecisionEntry entry) {
-  final legacyId = entry.legacyId;
-  return verified.Entry(
-    entry.slug,
-    entry.file,
-    legacyId == null ? const verified.None() : verified.Some(legacyId),
-    _verifiedStatus(entry.status),
-    verified.ValueSeq(entry.obsoletes.map(_verifiedReference)),
-    verified.ValueSeq(entry.updates.map(_verifiedReference)),
-  );
-}
+verified.Entry _verifiedEntry(DecisionEntry entry) => verified.Entry(
+  entry.slug,
+  entry.file,
+  _option(entry.legacyId),
+  _verifiedStatus(entry.status),
+  verified.ValueSeq(entry.obsoletes.map(_verifiedReference)),
+  verified.ValueSeq(entry.updates.map(_verifiedReference)),
+);
 
 verified.Status _verifiedStatus(String status) => switch (status) {
   'accepted' => const verified.StatusAccepted(),
@@ -304,21 +272,8 @@ verified.Reference _verifiedReference(String text) => text.contains('#')
     ? verified.CrossRegisterReference(text)
     : verified.LocalReference(text);
 
-verified.Option<verified.EdgeKind> _verifiedFilter(DecisionEdgeKind? kind) =>
-    switch (kind) {
-      null => const verified.None(),
-      DecisionEdgeKind.obsoletes => const verified.Some(
-        verified.EdgeKind.obsoletes,
-      ),
-      DecisionEdgeKind.updates => const verified.Some(
-        verified.EdgeKind.updates,
-      ),
-    };
-
-DecisionEdgeKind _kind(verified.EdgeKind kind) => switch (kind) {
-  verified.EdgeKind.obsoletes => DecisionEdgeKind.obsoletes,
-  verified.EdgeKind.updates => DecisionEdgeKind.updates,
-};
+verified.Option<T> _option<T>(T? value) =>
+    value == null ? const verified.None() : verified.Some(value);
 
 /// The value of [result], or its error thrown as a [DecisionGraphException].
 T _valueOf<T>(verified.Result<T> result) => switch (result) {

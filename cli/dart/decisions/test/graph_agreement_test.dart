@@ -1,5 +1,6 @@
-/// The hand-written DecisionGraph and the graph generated from its Dafny spec
-/// (`package:decisions_graph`) give the same answers.
+/// The DecisionGraph once written by hand (`support/reference_graph.dart`), the
+/// graph generated from its Dafny spec (`package:decisions_graph`) and the
+/// DecisionGraph now over that code give the same answers.
 ///
 /// Environment:
 ///
