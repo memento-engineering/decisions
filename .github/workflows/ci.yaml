@@ -1,9 +1,10 @@
 name: ci
 
-# The repo has two independently resolved Dart packages and no workspace, so
-# each gates on its own hosted resolve. Both are consumed by other repos
-# through git tags, which means a red package reaches consumers the moment a
-# tag is pushed — this is the gate that stops that.
+# The repo has three independently resolved Dart packages and no workspace, so
+# each gates on its own hosted resolve. Two are consumed by other repos
+# through git tags, and the third, decisions_graph, reaches them through
+# decisions, which means a red package reaches consumers the moment a tag is
+# pushed — this is the gate that stops that.
 on:
   merge_group:
   pull_request:
@@ -17,6 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         package:
+          - cli/dart/decisions_graph
           - cli/dart/decisions
           - grid_assets/decisions_grid_assets
     defaults:
@@ -32,8 +34,8 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart test
 
-  # cli/dart/decisions/lib/src/decision_graph.g.dart is generated from
-  # spec/DecisionGraph.dfy. This job has Dafny prove the spec and fails when the
+  # cli/dart/decisions_graph/lib/src/decision_graph.g.dart is generated from
+  # spec/DecisionGraph.dfy in that package. This job has Dafny prove the spec and fails when the
   # committed Dart is not what the pinned translator writes from it. The
   # translator brings its own Dafny, .NET SDK and Dart SDK.
   verified_graph:
@@ -54,7 +56,7 @@ jobs:
       - name: Prove the spec and regenerate
         run: tool/generate_graph.sh
       - name: Fail if regeneration differs from the commit
-        run: git diff --exit-code -- cli/dart/decisions
+        run: git diff --exit-code -- cli/dart/decisions_graph
 
   # The pack README's claims about gc behaviour, checked against a real gc by
   # gc_pack/e2e.sh. The gc, bd and dolt it runs are pinned releases whose

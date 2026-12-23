@@ -10,8 +10,7 @@ register:
   spec: 1
   slug: "the-citation-graph-is-proved-in-dafny-and-runs-on-the-generated-dart"
   surfaces:
-    - "cli/dart/decisions/spec/**"
-    - "cli/dart/decisions/lib/src/decision_graph.g.dart"
+    - "cli/dart/decisions_graph/**"
     - "cli/dart/decisions/lib/src/graph.dart"
     - "tool/generate_graph.sh"
     - "cli/dart/decisions/test/support/reference_graph.dart"
@@ -36,33 +35,39 @@ a spec, and the backend writes plain Dart from it.
 
 * Keep the hand-written graph.
 * Depend on a generated package whose spec lives in the translator's repository.
-* Keep the spec in this repository and commit the Dart generated from it.
+* Keep the spec in this repository, inside the `decisions` package.
+* Keep the spec in this repository, in a package of its own.
 
 ## Decision Outcome
 
-**The citation graph is specified and proved in `cli/dart/decisions/spec/DecisionGraph.dfy`, and
-`DecisionGraph` runs on the Dart generated from it, behind an adapter that keeps this package's
-public API.**
+**The citation graph is a package of its own, `cli/dart/decisions_graph`: a Dafny spec with the
+proofs of its rules, and the Dart generated from it. `DecisionGraph` in the `decisions` package
+runs on it, behind an adapter that keeps that package's public API.**
 
-1. **The spec lives here,** beside the code it replaces, because its rules are this repository's.
-   A change to how references resolve, how edges are built, what force an entry has or how cycles
-   are found is made in the spec and its proofs, never in the generated file.
-2. **The generated Dart is committed** as `lib/src/decision_graph.g.dart`. `tool/generate_graph.sh`
+1. **The spec lives in this repository,** because its rules are this repository's. A change to
+   how references resolve, how edges are built, what force an entry has or how cycles are found is
+   made in `spec/DecisionGraph.dfy` and its proofs, never in the generated file.
+2. **`decisions_graph` holds nothing hand-written but its library file, an example and a few
+   example tests.** The tests and mutation runs of `decisions` so cover hand-written code only.
+   `decisions` depends on the package by path.
+3. **The generated Dart is committed** as `lib/src/decision_graph.g.dart`. `tool/generate_graph.sh`
    proves the spec and regenerates it, and CI's `verified_graph` job fails when the committed file
    differs.
-3. **One pinned commit of `dafny_dart` gives both the translator and the runtime library.** The
-   package depends on `dafny_values` by git reference, and the script takes the translator from the
-   same commit.
-4. **The package requires Dart 3.13,** because the generated Dart does. The workflows pin Dart
+4. **One pinned commit of `dafny_dart` gives both the translator and the runtime library.**
+   `decisions_graph` depends on `dafny_values` by git reference, and the script takes the
+   translator from the same commit.
+5. **Both packages require Dart 3.13,** because the generated Dart does. The workflows pin Dart
    3.14.5.
-5. **Parsing stays hand-written.** Reading files, YAML, statuses and the `#` reference syntax is
-   Dart; the generated code starts from parsed entries.
-6. **The hand-written graph stays as a test-only reference,**
+6. **Parsing stays hand-written** in `decisions`. Reading files, YAML, statuses and the `#`
+   reference syntax is Dart; the generated code starts from parsed entries.
+7. **The hand-written graph stays as a test-only reference** in `decisions`,
    `test/support/reference_graph.dart`. `test/graph_agreement_test.dart` compares the two on the
    repository's registers and on random graphs.
 
 The second option was rejected because a reviewer here could not see what is proved, and a change
-to this repository's rules would have been a commit in another one.
+to this repository's rules would have been a commit in another one. The third was rejected because
+it puts generated code inside the package whose tests and mutation runs are about hand-written
+code.
 
 ### Consequences
 
@@ -73,6 +78,7 @@ to this repository's rules would have been a commit in another one.
 * Bad, because every user who runs the tool from source needs Dart 3.13 or later.
 * Bad, because a graph change now needs Dafny, and a maintainer who can read and repair a proof.
 * Bad, because the gate cannot see a stale generated file: only the CI job has Dafny.
+* Bad, because the repository has a third package to resolve and gate.
 * Bad, because building a very large register is slower: the generated map copies on each
   addition. Registers of a few hundred entries are unaffected.
 * Bad, because the translator and the runtime library are trusted, not proved.

@@ -1,5 +1,5 @@
 // The DecisionGraph written by hand, as lib/src/graph.dart on main had it
-// before that file became an adapter over lib/src/decision_graph.g.dart. It is the
+// before that file became an adapter over package:decisions_graph. It is the
 // independent side of the agreement test. Only this header and the import
 // differ from that file; do not change the rest.
 

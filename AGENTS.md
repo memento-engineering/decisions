@@ -32,7 +32,7 @@ preference.
 | `rubrics/` | **canonical** rubric source — `decision-alignment`, the committee lens |
 | `docs/decisions/` | this repo's own register — self-hosted |
 | `cli/dart/decisions/` | the deterministic engine; no grid dependency |
-| `cli/dart/decisions/spec/` | the Dafny spec of the citation graph, with the proofs of its rules — the source of `lib/src/decision_graph.g.dart` |
+| `cli/dart/decisions_graph/` | the citation graph as its own package: the Dafny spec with the proofs of its rules, and the Dart generated from it. `decisions` depends on it by path |
 | `grid_assets/decisions_grid_assets/` | the tier-2 grid adapter |
 | `gc_pack/decisions/` | the Gas City pack — generated skill stubs, a doctor shim over `decisions doctor`, its install page |
 | `gc_pack/e2e.sh` | maintainer harness: runs the pack through a real gc, one scenario per claim in the pack README |
@@ -53,15 +53,17 @@ the edit:
 - `cli/dart/decisions/lib/src/guides.g.dart` is generated from `skills/*/SKILL.md` and is what
   `decisions guide` prints. Regenerate with `dart run tool/generate_guides.dart` from
   `cli/dart/decisions`; `guides_test.dart` fails while it is stale.
-- `cli/dart/decisions/lib/src/decision_graph.g.dart` is generated from
-  `cli/dart/decisions/spec/DecisionGraph.dfy` by the Dart backend for Dafny in
+- `cli/dart/decisions_graph/lib/src/decision_graph.g.dart` is generated from
+  `spec/DecisionGraph.dfy` in the same package by the Dart backend for Dafny in
   `memento-engineering/dafny_dart`. To change how references resolve, how edges are built, what
   force an entry has or how cycles are found, change the spec and its proofs, then run
   `tool/generate_graph.sh` from the repo root: it proves the spec before it writes. It fetches the
   translator at the commit `pubspec.yaml` pins for `dafny_values`; `DAFNY_DART=<checkout>` uses
   one you already have. No test sees a stale file, because the gate has no Dafny: CI's
-  `verified_graph` job does. `lib/src/graph.dart` is the hand-written adapter over it, and
-  `test/graph_agreement_test.dart` compares the adapter with the hand-written graph kept in
+  `verified_graph` job does. The package holds nothing hand-written but its library file and a few
+  example tests, so the engine's own tests and mutation runs cover hand-written code only.
+  `cli/dart/decisions/lib/src/graph.dart` is the hand-written adapter over it, and
+  `test/graph_agreement_test.dart` there compares the adapter with the hand-written graph kept in
   `test/support/reference_graph.dart`.
 - `gc_pack/decisions/skills/**` is `decisions skills install` output, pinned byte for byte by
   `cli/dart/decisions/test/gc_pack_test.dart`. Regenerate from `cli/dart/decisions` with
@@ -71,13 +73,15 @@ the edit:
 
 ## Build & test
 
-Two independently resolved packages, **no workspace** — resolve and gate each one on its own.
-Both are consumed by other repos through git tags, so a red package reaches consumers the moment
+Three independently resolved packages, **no workspace** — resolve and gate each one on its own.
+`decisions` and the grid adapter are consumed by other repos through git tags, and
+`decisions_graph` reaches them through `decisions`, so a red package reaches consumers the moment
 a tag is pushed. The Gas City pack is a third surface consumed that way (rigs pin it by the
 commit of a `decisions-v` tag), gated by `gc_pack_test.dart` in the CLI package. This is the gate
 that stops that:
 
 ```bash
+cd cli/dart/decisions_graph      && dart pub get && dart analyze && dart test
 cd cli/dart/decisions            && dart pub get && dart analyze && dart test
 cd grid_assets/decisions_grid_assets && dart pub get && dart analyze && dart test
 dart format --output=none --set-exit-if-changed .   # in each package

@@ -1,4 +1,4 @@
-import 'decision_graph.g.dart' as verified;
+import 'package:decisions_graph/decisions_graph.dart' as verified;
 
 import 'entry.dart';
 

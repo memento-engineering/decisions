@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Regenerates cli/dart/decisions/lib/src/decision_graph.g.dart from spec/DecisionGraph.dfy beside
-# it. Dafny proves the spec first, and a failed proof leaves no generated file.
+# Regenerates cli/dart/decisions_graph/lib/src/decision_graph.g.dart from spec/DecisionGraph.dfy in
+# the same package. Dafny proves the spec first, and a failed proof leaves no generated file.
 #
 #   tool/generate_graph.sh               prove and regenerate
 #   tool/generate_graph.sh --print-ref   print the pinned dafny_dart commit and stop
 #   tool/generate_graph.sh --any-commit  use the DAFNY_DART checkout as it is
 #
 # The translator is https://github.com/memento-engineering/dafny_dart at the commit that
-# cli/dart/decisions/pubspec.yaml pins for dafny_values, so the generated code and the library it
+# cli/dart/decisions_graph/pubspec.yaml pins for dafny_values, so the generated code and the library it
 # imports come from one commit. Without DAFNY_DART the script fetches that commit into
 # .tools/dafny_dart (gitignored) and lets it download its own Dafny, .NET SDK and Dart SDK, some
 # hundreds of megabytes, once. With DAFNY_DART it uses that checkout, and refuses one at another
 # commit unless --any-commit is given: that is how a translator change is tried before a new pin.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-package="$root/cli/dart/decisions"
+package="$root/cli/dart/decisions_graph"
 repository=https://github.com/memento-engineering/dafny_dart.git
 
 ref="$(sed -n '/^  dafny_values:/,/^  [a-z_]*: /s/^ *ref: *\([0-9a-f]\{40\}\) *$/\1/p' "$package/pubspec.yaml")"

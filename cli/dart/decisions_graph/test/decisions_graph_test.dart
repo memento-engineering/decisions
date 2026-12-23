@@ -1,4 +1,4 @@
-import 'package:decisions/src/decision_graph.g.dart';
+import 'package:decisions_graph/decisions_graph.dart';
 import 'package:test/test.dart';
 
 /// An accepted entry unless [status] says otherwise. A citation with `#` belongs to another register.

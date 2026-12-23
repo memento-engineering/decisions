@@ -1,5 +1,5 @@
 /// Compares the hand-written graph of `reference_graph.dart` with the verified
-/// graph of `lib/src/decision_graph.g.dart` and with [DecisionGraph], the adapter
+/// graph of `package:decisions_graph` and with [DecisionGraph], the adapter
 /// over it, on one list of entries, and generates such lists.
 ///
 /// The hand-written side and the adapter are used through their public APIs
@@ -9,7 +9,7 @@ library;
 import 'dart:math';
 
 import 'package:decisions/decisions.dart';
-import 'package:decisions/src/decision_graph.g.dart' as v;
+import 'package:decisions_graph/decisions_graph.dart' as v;
 
 import 'reference_graph.dart' as ref;
 
