@@ -273,9 +273,8 @@ void main() {
 
   test('--help is bounded and names the required inputs', () async {
     final help = StringBuffer();
-    final code = await DecisionsCommandRunner(
-      output: help,
-    ).run(['new', '--help']);
+    final code = await DecisionsCommandRunner(output: help)
+        .run(['new', '--help']);
 
     expect(code, 0);
     final text = help.toString();
@@ -306,25 +305,26 @@ void main() {
       ..writeAsStringSync(_body);
     final register = p.join(repoRoot, 'docs', 'decisions');
 
-    final code = await DecisionsCommandRunner(output: output, error: error)
-        .run([
-          'new',
-          'a-rule',
-          '--title',
-          'A rule',
-          '--body',
-          bodyFile.path,
-          '--surface',
-          'lib/fixture.dart',
-          '--decision-maker',
-          'nico',
-          '--date',
-          '2026-10-24',
-          '--register',
-          register,
-          '--repo-root',
-          repoRoot,
-        ]);
+    final code = await DecisionsCommandRunner(output: output, error: error).run(
+      [
+        'new',
+        'a-rule',
+        '--title',
+        'A rule',
+        '--body',
+        bodyFile.path,
+        '--surface',
+        'lib/fixture.dart',
+        '--decision-maker',
+        'nico',
+        '--date',
+        '2026-10-24',
+        '--register',
+        register,
+        '--repo-root',
+        repoRoot,
+      ],
+    );
 
     expect(error.toString(), isEmpty);
     expect(code, 0);

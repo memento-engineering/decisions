@@ -17,5 +17,8 @@ pubspec.lock
 # bd process lock; bd never deletes it
 *.gate.lock*
 
+# The translator that tool/generate_graph.sh fetches, with its own toolchain.
+.tools/
+
 # fvm's link to the SDK that .fvmrc pins
 .fvm/

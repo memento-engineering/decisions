@@ -237,11 +237,8 @@ void main() {
       final decoded = jsonDecode(run.out) as Map<String, Object?>;
       final schema = JsonSchema.create(
         jsonDecode(
-              File(
-                '../../../schema/lint-result.schema.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, Object?>,
+          File('../../../schema/lint-result.schema.json').readAsStringSync(),
+        ) as Map<String, Object?>,
       );
 
       expect(run.code, 0);

@@ -1,28 +1,12 @@
+import 'package:decisions_graph/decisions_graph.dart' as verified;
+
 import 'entry.dart';
 
 /// The two authored relation types in a decision register.
-enum DecisionEdgeKind {
-  /// The source entirely replaces the target.
-  obsoletes,
-
-  /// The source substantively amends a target that remains in force.
-  updates,
-}
+typedef DecisionEdgeKind = verified.EdgeKind;
 
 /// Force derived for an entry in a [DecisionGraph].
-enum DecisionForce {
-  /// The entry remains in force.
-  binding,
-
-  /// A resolved authored edge replaces the entry.
-  superseded,
-
-  /// The entry has an explicit deprecated status.
-  vacated,
-
-  /// The entry has an explicit rejected status.
-  rejected,
-}
+typedef DecisionForce = verified.Force;
 
 /// One authored edge whose target resolves inside this register.
 final class DecisionEdge {
@@ -111,78 +95,63 @@ final class DecisionGraph {
     onUnresolved,
   }) {
     final entryList = List<DecisionEntry>.unmodifiable(entries);
-    final bySlug = <String, DecisionEntry>{};
-
-    for (final entry in entryList) {
-      final previous = bySlug[entry.slug];
-      if (previous != null) {
-        throw DecisionGraphException(
-          'duplicate slug "${entry.slug}" in '
-          '"${previous.file}" and "${entry.file}"',
-        );
+    final graph = _valueOf(
+      verified.buildGraph(
+        verified.ValueSeq(entryList.map(_verifiedEntry)),
+        mode: onUnresolved == null ? .failOnUnresolved : .keepUnresolved,
+      ),
+    );
+    // Slugs are unique in a graph that was built, so a slug names one entry.
+    final bySlug = <String, DecisionEntry>{
+      for (final entry in entryList) entry.slug: entry,
+    };
+    // Keyed by value, so that a query returns the objects [edges] holds.
+    final edges = {
+      for (final edge in graph.edges)
+        edge: DecisionEdge(
+          source: bySlug[edge.source]!,
+          target: bySlug[edge.target]!,
+          targetReference: edge.reference,
+          kind: edge.kind,
+        ),
+    };
+    final pendingEdges = {
+      for (final edge in graph.pendingEdges)
+        edge: PendingDecisionEdge(
+          source: bySlug[edge.source]!,
+          targetReference: edge.reference,
+          kind: edge.kind,
+        ),
+    };
+    for (final edge in graph.pendingEdges) {
+      if (edge.reason == verified.PendingReason.unresolved) {
+        onUnresolved?.call(bySlug[edge.source]!, edge.reference);
       }
-      bySlug[entry.slug] = entry;
-    }
-
-    final byReference = <String, DecisionEntry>{...bySlug};
-    for (final entry in entryList) {
-      final legacyId = entry.legacyId;
-      if (legacyId == null) continue;
-      final previous = byReference[legacyId];
-      if (previous != null) {
-        throw DecisionGraphException(
-          'duplicate reference "$legacyId" in '
-          '"${previous.file}" and "${entry.file}"',
-        );
-      }
-      byReference[legacyId] = entry;
-    }
-
-    final edges = <DecisionEdge>[];
-    final pendingEdges = <PendingDecisionEdge>[];
-    for (final source in entryList) {
-      _addEdges(
-        source: source,
-        references: source.obsoletes,
-        kind: DecisionEdgeKind.obsoletes,
-        byReference: byReference,
-        edges: edges,
-        pendingEdges: pendingEdges,
-        onUnresolved: onUnresolved,
-      );
-      _addEdges(
-        source: source,
-        references: source.updates,
-        kind: DecisionEdgeKind.updates,
-        byReference: byReference,
-        edges: edges,
-        pendingEdges: pendingEdges,
-        onUnresolved: onUnresolved,
-      );
     }
 
     return DecisionGraph._(
+      graph,
       entries: Map<String, DecisionEntry>.unmodifiable(bySlug),
-      references: Map<String, DecisionEntry>.unmodifiable(byReference),
-      edges: List<DecisionEdge>.unmodifiable(edges),
-      pendingEdges: List<PendingDecisionEdge>.unmodifiable(pendingEdges),
+      edgeOf: edges,
+      pendingEdgeOf: pendingEdges,
     );
   }
 
-  DecisionGraph._({
-    required Map<String, DecisionEntry> entries,
-    required Map<String, DecisionEntry> references,
-    required List<DecisionEdge> edges,
-    required List<PendingDecisionEdge> pendingEdges,
-  }) : _entries = entries,
-       _references = references,
-       _edges = edges,
-       _pendingEdges = pendingEdges;
+  DecisionGraph._(
+    this._graph, {
+    required this._entries,
+    required this._edgeOf,
+    required this._pendingEdgeOf,
+  });
 
+  final verified.Graph _graph;
   final Map<String, DecisionEntry> _entries;
-  final Map<String, DecisionEntry> _references;
-  final List<DecisionEdge> _edges;
-  final List<PendingDecisionEdge> _pendingEdges;
+  final Map<verified.Edge, DecisionEdge> _edgeOf;
+  final Map<verified.PendingEdge, PendingDecisionEdge> _pendingEdgeOf;
+  late final List<DecisionEdge> _edges = _edgesOf(_graph.edges);
+  late final List<PendingDecisionEdge> _pendingEdges = _pendingEdgesOf(
+    _graph.pendingEdges,
+  );
 
   /// Entries keyed by their authored slug.
   Map<String, DecisionEntry> get entries => _entries;
@@ -196,40 +165,27 @@ final class DecisionGraph {
   List<PendingDecisionEdge> get pendingEdges => _pendingEdges;
 
   /// Resolves a local slug or legacy id.
-  DecisionEntry entry(String reference) {
-    final result = _references[reference];
-    if (result == null) {
-      throw DecisionGraphException('unknown entry reference "$reference"');
-    }
-    return result;
-  }
+  DecisionEntry entry(String reference) =>
+      _entries[_valueOf(verified.entryOf(_graph, reference)).slug]!;
 
   /// Finds a local slug or legacy id, or returns null when it is absent.
-  DecisionEntry? findEntry(String reference) => _references[reference];
+  DecisionEntry? findEntry(String reference) =>
+      switch (verified.findEntry(_graph, reference)) {
+        verified.Some(:final value) => _entries[value.slug],
+        verified.None() => null,
+      };
 
   /// Resolved edges authored by [reference], optionally restricted by [kind].
-  List<DecisionEdge> outgoingFrom(String reference, {DecisionEdgeKind? kind}) {
-    final source = entry(reference);
-    return List<DecisionEdge>.unmodifiable(
-      _edges.where(
-        (edge) =>
-            identical(edge.source, source) &&
-            (kind == null || edge.kind == kind),
-      ),
-    );
-  }
+  List<DecisionEdge> outgoingFrom(String reference, {DecisionEdgeKind? kind}) =>
+      _edgesOf(
+        _valueOf(verified.outgoingFrom(_graph, reference, kind: _option(kind))),
+      );
 
   /// Resolved edges targeting [reference], optionally restricted by [kind].
-  List<DecisionEdge> incomingTo(String reference, {DecisionEdgeKind? kind}) {
-    final target = entry(reference);
-    return List<DecisionEdge>.unmodifiable(
-      _edges.where(
-        (edge) =>
-            identical(edge.target, target) &&
-            (kind == null || edge.kind == kind),
-      ),
-    );
-  }
+  List<DecisionEdge> incomingTo(String reference, {DecisionEdgeKind? kind}) =>
+      _edgesOf(
+        _valueOf(verified.incomingTo(_graph, reference, kind: _option(kind))),
+      );
 
   /// The [pendingEdges] authored by [reference], optionally restricted by
   /// [kind]: cross-register edges and, in a graph built by
@@ -237,34 +193,17 @@ final class DecisionGraph {
   List<PendingDecisionEdge> pendingFrom(
     String reference, {
     DecisionEdgeKind? kind,
-  }) {
-    final source = entry(reference);
-    return List<PendingDecisionEdge>.unmodifiable(
-      _pendingEdges.where(
-        (edge) =>
-            identical(edge.source, source) &&
-            (kind == null || edge.kind == kind),
-      ),
-    );
-  }
+  }) => _pendingEdgesOf(
+    _valueOf(verified.pendingFrom(_graph, reference, kind: _option(kind))),
+  );
 
   /// Entries that entirely replace [reference].
   List<DecisionEntry> obsoletedBy(String reference) =>
-      List<DecisionEntry>.unmodifiable(
-        incomingTo(
-          reference,
-          kind: DecisionEdgeKind.obsoletes,
-        ).map((edge) => edge.source),
-      );
+      _entriesOf(_valueOf(verified.obsoletedBy(_graph, reference)));
 
   /// Entries that substantively amend [reference].
   List<DecisionEntry> updatedBy(String reference) =>
-      List<DecisionEntry>.unmodifiable(
-        incomingTo(
-          reference,
-          kind: DecisionEdgeKind.updates,
-        ).map((edge) => edge.source),
-      );
+      _entriesOf(_valueOf(verified.updatedBy(_graph, reference)));
 
   /// Derives the current force of [reference] from authored graph relations.
   ///
@@ -272,25 +211,12 @@ final class DecisionGraph {
   /// `superseded by ...` value without such an edge is stale and therefore
   /// does not remove force. Deprecated and rejected remain explicit
   /// non-binding status states.
-  DecisionForce forceOf(String reference) {
-    if (incomingTo(reference, kind: DecisionEdgeKind.obsoletes).isNotEmpty) {
-      return DecisionForce.superseded;
-    }
-
-    final status = entry(reference).status;
-    return switch (status) {
-      'accepted' => DecisionForce.binding,
-      'deprecated' => DecisionForce.vacated,
-      'rejected' => DecisionForce.rejected,
-      final value when value.startsWith('superseded by ') =>
-        DecisionForce.binding,
-      _ => throw DecisionGraphException('unsupported status "$status"'),
-    };
-  }
+  DecisionForce forceOf(String reference) =>
+      _valueOf(verified.forceOf(_graph, reference));
 
   /// Whether [reference] remains in force according to the graph.
   bool isBinding(String reference) =>
-      forceOf(reference) == DecisionForce.binding;
+      _valueOf(verified.isBinding(_graph, reference));
 
   /// The groups of entries on a cycle of local obsoletes edges.
   ///
@@ -300,94 +226,57 @@ final class DecisionGraph {
   /// a member of a group replaces, but that is not on the cycle, is left out.
   /// Entries are sorted by slug, and groups by their first slug.
   List<List<DecisionEntry>> get obsoletesCycles {
-    final targets = <String, Set<String>>{};
-    for (final edge in _edges) {
-      if (edge.kind != DecisionEdgeKind.obsoletes) continue;
-      (targets[edge.source.slug] ??= <String>{}).add(edge.target.slug);
-    }
-    final reached = {
-      for (final slug in targets.keys) slug: _reachableFrom(slug, targets),
-    };
-    final grouped = <String>{};
-    final cycles = <List<DecisionEntry>>[];
-    for (final slug in reached.keys.toList()..sort()) {
-      if (grouped.contains(slug) || !reached[slug]!.contains(slug)) continue;
-      final group = [
-        for (final other in reached[slug]!)
-          if (reached[other]?.contains(slug) ?? false) other,
-      ]..sort();
-      grouped.addAll(group);
-      cycles.add(
-        List<DecisionEntry>.unmodifiable(
-          group.map((member) => _entries[member]!),
-        ),
-      );
-    }
-    return List<List<DecisionEntry>>.unmodifiable(cycles);
+    // The verified check gives each cycle once, its members in register order.
+    final groups = [
+      for (final cycle in verified.obsoletesCycles(_graph))
+        cycle.members.toList()..sort(),
+    ]..sort((a, b) => a.first.compareTo(b.first));
+    return List<List<DecisionEntry>>.unmodifiable(groups.map(_entriesOf));
   }
 
-  /// The slugs reached from [start] over one or more edges of [targets].
-  static Set<String> _reachableFrom(
-    String start,
-    Map<String, Set<String>> targets,
-  ) {
-    final reached = <String>{};
-    final pending = <String>[start];
-    while (pending.isNotEmpty) {
-      for (final target in targets[pending.removeLast()] ?? const <String>{}) {
-        if (reached.add(target)) pending.add(target);
-      }
-    }
-    return reached;
-  }
+  List<DecisionEntry> _entriesOf(Iterable<String> slugs) =>
+      List<DecisionEntry>.unmodifiable(slugs.map((slug) => _entries[slug]!));
 
-  static void _addEdges({
-    required DecisionEntry source,
-    required Iterable<String> references,
-    required DecisionEdgeKind kind,
-    required Map<String, DecisionEntry> byReference,
-    required List<DecisionEdge> edges,
-    required List<PendingDecisionEdge> pendingEdges,
-    required void Function(DecisionEntry source, String reference)?
-    onUnresolved,
-  }) {
-    for (final reference in references) {
-      if (reference.contains('#')) {
-        pendingEdges.add(
-          PendingDecisionEdge(
-            source: source,
-            targetReference: reference,
-            kind: kind,
-          ),
-        );
-        continue;
-      }
+  List<DecisionEdge> _edgesOf(Iterable<verified.Edge> edges) =>
+      List<DecisionEdge>.unmodifiable(edges.map((edge) => _edgeOf[edge]!));
 
-      final target = byReference[reference];
-      if (target == null) {
-        if (onUnresolved == null) {
-          throw DecisionGraphException(
-            '"${source.slug}" points at unknown local entry "$reference"',
-          );
-        }
-        onUnresolved(source, reference);
-        pendingEdges.add(
-          PendingDecisionEdge(
-            source: source,
-            targetReference: reference,
-            kind: kind,
-          ),
-        );
-        continue;
-      }
-      edges.add(
-        DecisionEdge(
-          source: source,
-          target: target,
-          targetReference: reference,
-          kind: kind,
-        ),
-      );
-    }
-  }
+  List<PendingDecisionEdge> _pendingEdgesOf(
+    Iterable<verified.PendingEdge> edges,
+  ) => List<PendingDecisionEdge>.unmodifiable(
+    edges.map((edge) => _pendingEdgeOf[edge]!),
+  );
 }
+
+verified.Entry _verifiedEntry(DecisionEntry entry) => verified.Entry(
+  slug: entry.slug,
+  file: entry.file,
+  legacyId: _option(entry.legacyId),
+  status: _verifiedStatus(entry.status),
+  obsoletes: verified.ValueSeq(entry.obsoletes.map(_verifiedReference)),
+  updates: verified.ValueSeq(entry.updates.map(_verifiedReference)),
+);
+
+verified.Status _verifiedStatus(String status) => switch (status) {
+  'accepted' => const verified.StatusAccepted(),
+  'deprecated' => const verified.StatusDeprecated(),
+  'rejected' => const verified.StatusRejected(),
+  final value when value.startsWith('superseded by ') =>
+    const verified.StatusSuperseded(),
+  _ => verified.StatusUnsupported(status),
+};
+
+/// A reference with a `#` names an entry of another register.
+verified.Reference _verifiedReference(String text) => text.contains('#')
+    ? verified.CrossRegisterReference(text)
+    : verified.LocalReference(text);
+
+verified.Option<T> _option<T>(T? value) =>
+    value == null ? const verified.None() : verified.Some(value);
+
+/// The value of [result], or its error thrown as a [DecisionGraphException].
+T _valueOf<T>(verified.Result<T> result) => switch (result) {
+  verified.Ok(:final value) => value,
+  verified.Err(:final error) => throw DecisionGraphException(
+    verified.messageOf(error),
+  ),
+};

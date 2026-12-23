@@ -291,9 +291,9 @@ void main() {
         'amends-long-rule',
       ]);
       expect(
-        const DecisionLintService(
-          slugLimits: limits,
-        ).lint(registerPath: longRegister, repoRoot: longRoot).diagnostics,
+        const DecisionLintService(slugLimits: limits)
+            .lint(registerPath: longRegister, repoRoot: longRoot)
+            .diagnostics,
         isEmpty,
       );
     });
@@ -414,9 +414,9 @@ void main() {
           (edge.source.slug, edge.target.slug, edge.targetReference, edge.kind),
       ];
 
-      final alone = DecisionRegisterUnion.fromRegisterPaths([
-        clean,
-      ]).findRegister('clean_repo')!.graph;
+      final alone = DecisionRegisterUnion.fromRegisterPaths([clean])
+          .findRegister('clean_repo')!
+          .graph;
       final union = DecisionRegisterUnion.fromRegisterPaths([dangling, clean]);
       final together = union.findRegister('clean_repo')!.graph;
 

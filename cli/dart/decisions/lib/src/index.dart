@@ -215,9 +215,8 @@ final class DecisionIndex {
     IndexedDecisionEdge left,
     IndexedDecisionEdge right,
   ) {
-    final kindOrder = _edgeKindOrder(
-      left.kind,
-    ).compareTo(_edgeKindOrder(right.kind));
+    final kindOrder = _edgeKindOrder(left.kind)
+        .compareTo(_edgeKindOrder(right.kind));
     return kindOrder != 0
         ? kindOrder
         : left.reference.compareTo(right.reference);

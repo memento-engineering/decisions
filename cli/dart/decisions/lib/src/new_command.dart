@@ -20,22 +20,19 @@ typedef DecisionInputReader = String Function();
 /// written and the reason on stderr; a missing required flag or slug is a
 /// usage error.
 final class DecisionNewCommand extends Command<int> {
-  /// Creates the command. Without a [recorder], each run builds a
-  /// [DecisionRecordService] over [linter] and the resolved roster, applying
-  /// [slugLimits] unless `--max-slug-length` names a limit for the run. An
-  /// injected [recorder] keeps the limits it was built with.
+  /// Creates the command. Without a [_recorder], each run builds a
+  /// [DecisionRecordService] over [_linter] and the resolved roster, applying
+  /// [_slugLimits] unless `--max-slug-length` names a limit for the run. An
+  /// injected [_recorder] keeps the limits it was built with.
   DecisionNewCommand({
-    DecisionRecorder? recorder,
-    DecisionLinter? linter,
+    this._recorder,
+    this._linter,
     RegisterPathResolver? registerPaths,
     DecisionInputReader? readInput,
     StringSink? output,
     StringSink? error,
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _recorder = recorder,
-       _slugLimits = slugLimits,
-       _linter = linter,
-       _registerPaths =
+    this._slugLimits = const DecisionSlugLimits(),
+  }) : _registerPaths =
            registerPaths ?? (() => const <String>['docs/decisions']),
        _readInput = readInput ?? _readStdin,
        _output = output ?? stdout,

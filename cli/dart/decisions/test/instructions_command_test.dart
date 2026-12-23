@@ -167,9 +167,8 @@ void main() {
     test('the binary prints the canonical skill', () async {
       final output = StringBuffer();
 
-      await DecisionsCommandRunner(
-        output: output,
-      ).run(['guide', 'decide', '--register', register]);
+      await DecisionsCommandRunner(output: output)
+          .run(['guide', 'decide', '--register', register]);
       expect(
         output.toString(),
         bundledGuides.singleWhere((guide) => guide.name == 'decide').body,
@@ -255,9 +254,8 @@ void main() {
     });
 
     test('refuses a directory where a stub belongs', () async {
-      Directory(
-        p.join(skills, 'decide', 'SKILL.md'),
-      ).createSync(recursive: true);
+      Directory(p.join(skills, 'decide', 'SKILL.md'))
+          .createSync(recursive: true);
 
       expect(
         await _runner(StringBuffer()).run(['skills', 'install', skills]),
@@ -312,9 +310,10 @@ void main() {
     });
 
     test('help carries the contract', () {
-      final usage = _runner(
-        StringBuffer(),
-      ).commands['skills']!.subcommands['install']!.usage;
+      final usage = _runner(StringBuffer())
+          .commands['skills']!
+          .subcommands['install']!
+          .usage;
 
       expect(usage, contains('Usage: decisions skills install <dir>'));
       expect(usage, contains(skillStubMarker));

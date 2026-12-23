@@ -192,16 +192,15 @@ final class DecisionLintResult {
 
 /// Graph-aware validation for one decision register.
 final class DecisionLintService implements DecisionLinter {
-  /// Creates a linter resolving `<repo>#<slug>` citations through [roster].
+  /// Creates a linter resolving `<repo>#<slug>` citations through [_roster].
   ///
   /// The default roster sees no sibling register, so every cross-register
   /// citation is exempt and single-register linting is unchanged. Each file
-  /// is parsed under its register's limit in [slugLimits].
+  /// is parsed under its register's limit in [_slugLimits].
   const DecisionLintService({
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _roster = roster,
-       _slugLimits = slugLimits;
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+  });
 
   final DecisionRoster _roster;
   final DecisionSlugLimits _slugLimits;

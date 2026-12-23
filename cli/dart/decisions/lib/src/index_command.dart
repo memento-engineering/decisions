@@ -18,19 +18,17 @@ final class IndexCommand extends Command<int> {
   /// `--json`, to [output] or standard output, and a refusal to [error] or
   /// standard error.
   ///
-  /// Explicit positional paths win. When argv carries none, [registerPaths]
+  /// Explicit positional paths win. When argv carries none, [_registerPaths]
   /// is invoked at run time; omitting it preserves the tier-1 zero-path
-  /// refusal. Every register is read under its limit in [slugLimits] unless
+  /// refusal. Every register is read under its limit in [_slugLimits] unless
   /// `--max-slug-length` names one for the run.
   IndexCommand({
     StringSink? output,
     StringSink? error,
-    RegisterPathResolver? registerPaths,
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+    this._registerPaths,
+    this._slugLimits = const DecisionSlugLimits(),
   }) : _output = output ?? stdout,
-       _error = error ?? stderr,
-       _registerPaths = registerPaths,
-       _slugLimits = slugLimits {
+       _error = error ?? stderr {
     argParser
       ..addOption(
         'surface',

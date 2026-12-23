@@ -53,8 +53,8 @@ $skillStubFallback
 /// when to reach for each, and points at `guide` and `--help` rather than
 /// restating any verb's contract.
 final class PrimeCommand extends Command<int> {
-  /// Creates the verb, writing its orientation to [output].
-  PrimeCommand({required StringSink output}) : _output = output {
+  /// Creates the verb, writing its orientation to [_output].
+  PrimeCommand({required this._output}) {
     argParser.addOption(
       'register',
       defaultsTo: _defaultRegister,
@@ -132,10 +132,8 @@ final class PrimeCommand extends Command<int> {
 /// With no topic it lists the topics; with one it prints that guide's body,
 /// then the register's `STYLE.md` under a heading naming the file.
 final class GuideCommand extends Command<int> {
-  /// Creates the verb over [guides], writing to [output].
-  GuideCommand({required StringSink output, List<Guide> guides = bundledGuides})
-    : _output = output,
-      _guides = guides {
+  /// Creates the verb over [_guides], writing to [_output].
+  GuideCommand({required this._output, this._guides = bundledGuides}) {
     argParser.addOption(
       'register',
       defaultsTo: _defaultRegister,
@@ -217,12 +215,10 @@ final class SkillsCommand extends Command<int> {
 
 final class _SkillsInstallCommand extends Command<int> {
   _SkillsInstallCommand({
-    required StringSink output,
-    required StringSink error,
-    required List<Guide> guides,
-  }) : _output = output,
-       _error = error,
-       _guides = guides;
+    required this._output,
+    required this._error,
+    required this._guides,
+  });
 
   final StringSink _output;
   final StringSink _error;

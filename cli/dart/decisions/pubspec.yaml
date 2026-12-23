@@ -10,10 +10,14 @@ executables:
   decisions: decisions
 
 environment:
-  sdk: ^3.11.0
+  sdk: ^3.13.0
 
 dependencies:
   args: ^2.6.0
+  # The citation graph, generated from its Dafny spec in the sibling package.
+  # lib/src/graph.dart adapts it to this package's API.
+  decisions_graph:
+    path: ../decisions_graph
   glob: ^2.2.0
   json_annotation: ^4.12.0
   path: ^1.9.0

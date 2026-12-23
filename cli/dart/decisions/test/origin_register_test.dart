@@ -121,9 +121,8 @@ void main() {
       final register = registerAt(['wt']);
       final checkout = p.dirname(p.dirname(register));
       linkWorktree(checkout, main, id: 'wt');
-      File(
-        p.join(main, '.git', 'worktrees', 'wt', 'commondir'),
-      ).writeAsStringSync(p.join(main, '.git'));
+      File(p.join(main, '.git', 'worktrees', 'wt', 'commondir'))
+          .writeAsStringSync(p.join(main, '.git'));
 
       expect(decisionOriginRegister(register), 'decisions');
     });
@@ -135,9 +134,8 @@ void main() {
         ..createSync(recursive: true);
       File(p.join(gitDir.path, 'commondir')).writeAsStringSync('../..\n');
       final register = registerAt(['wt']);
-      File(
-        p.join(p.dirname(p.dirname(register)), '.git'),
-      ).writeAsStringSync('gitdir: ${gitDir.path}\n');
+      File(p.join(p.dirname(p.dirname(register)), '.git'))
+          .writeAsStringSync('gitdir: ${gitDir.path}\n');
 
       expect(decisionOriginRegister(register), 'decisions');
     });
@@ -236,9 +234,8 @@ void main() {
       test('when the commondir is blank', () {
         final main = mainCheckout('decisions');
         linkWorktree(p.dirname(p.dirname(register)), main, id: 'broken');
-        File(
-          p.join(main, '.git', 'worktrees', 'broken', 'commondir'),
-        ).writeAsStringSync('\n');
+        File(p.join(main, '.git', 'worktrees', 'broken', 'commondir'))
+            .writeAsStringSync('\n');
         expect(decisionOriginRegister(register), 'broken');
       });
     });
@@ -344,9 +341,8 @@ register:
         ),
       ]);
 
-      final result = DecisionLintService(
-        roster: roster,
-      ).lint(registerPath: register.path, repoRoot: checkout);
+      final result = DecisionLintService(roster: roster)
+          .lint(registerPath: register.path, repoRoot: checkout);
 
       expect(result.isClean, isTrue, reason: '${result.toJson()}');
     });

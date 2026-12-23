@@ -186,9 +186,9 @@ void main() {
       expect(result.path, p.join(registerPath, '2026-10-24-$slug.md'));
       expect(parseEntry(result.path, maxSlugLength: 160).slug, slug);
       expect(
-        const DecisionLintService(
-          slugLimits: limits,
-        ).lint(registerPath: registerPath, repoRoot: repoRoot).diagnostics,
+        const DecisionLintService(slugLimits: limits)
+            .lint(registerPath: registerPath, repoRoot: repoRoot)
+            .diagnostics,
         isEmpty,
       );
     });

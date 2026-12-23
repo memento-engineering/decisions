@@ -262,11 +262,8 @@ void main() {
     );
     final schema = JsonSchema.create(
       jsonDecode(
-            File(
-              '../../../schema/decision-index.schema.json',
-            ).readAsStringSync(),
-          )
-          as Map<String, Object?>,
+        File('../../../schema/decision-index.schema.json').readAsStringSync(),
+      ) as Map<String, Object?>,
     );
 
     expect(result.code, 0);
@@ -285,13 +282,9 @@ void main() {
 
   test('emits schema-valid diagnostics in JSON and human output', () async {
     final decoded = await _runJson(['index', _malformedRegister]);
-    final schemaDocument =
-        jsonDecode(
-              File(
-                '../../../schema/decision-index.schema.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, Object?>;
+    final schemaDocument = jsonDecode(
+      File('../../../schema/decision-index.schema.json').readAsStringSync(),
+    ) as Map<String, Object?>;
     final schema = JsonSchema.create(schemaDocument);
 
     expect(schema.validate(decoded).isValid, isTrue);
@@ -359,9 +352,8 @@ void main() {
           'decisions',
         );
         final register = await Directory(registerPath).create(recursive: true);
-        await File(
-          p.join(register.path, '2026-09-09-ci-policy.md'),
-        ).writeAsString('''
+        await File(p.join(register.path, '2026-09-09-ci-policy.md'))
+            .writeAsString('''
 ---
 status: accepted
 date: 2026-09-09
@@ -581,9 +573,8 @@ final _overlongSlug = '${'a' * 40}-${'b' * 40}';
 /// The published schema of the index's JSON document.
 JsonSchema _indexSchema() => JsonSchema.create(
   jsonDecode(
-        File('../../../schema/decision-index.schema.json').readAsStringSync(),
-      )
-      as Map<String, Object?>,
+    File('../../../schema/decision-index.schema.json').readAsStringSync(),
+  ) as Map<String, Object?>,
 );
 
 /// Writes an accepted entry and returns its path.

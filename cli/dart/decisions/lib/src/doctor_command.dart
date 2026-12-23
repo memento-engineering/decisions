@@ -15,18 +15,16 @@ import 'slug_limit_option.dart';
 /// 2 for a worst of ok, warn or fail, and a malformed invocation is a usage
 /// error.
 final class DoctorCommand extends Command<int> {
-  /// Creates the verb over [doctor], writing every finding to [output].
+  /// Creates the verb over [_doctor], writing every finding to [_output].
   ///
-  /// With no [doctor], each run builds a [DecisionDoctorService] that parses
-  /// under [slugLimits], or under `--max-slug-length` when the run names one.
-  /// An injected [doctor] keeps the limits it was built with.
+  /// With no [_doctor], each run builds a [DecisionDoctorService] that parses
+  /// under [_slugLimits], or under `--max-slug-length` when the run names one.
+  /// An injected [_doctor] keeps the limits it was built with.
   DoctorCommand({
-    required StringSink output,
-    DecisionDoctor? doctor,
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _output = output,
-       _doctor = doctor,
-       _slugLimits = slugLimits {
+    required this._output,
+    this._doctor,
+    this._slugLimits = const DecisionSlugLimits(),
+  }) {
     argParser
       ..addOption(
         'register',

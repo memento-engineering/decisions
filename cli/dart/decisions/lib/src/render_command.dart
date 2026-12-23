@@ -12,15 +12,14 @@ import 'slug_limit_option.dart';
 final class RenderCommand extends Command<int> {
   /// Creates the verb, writing results to [output] and refusals to [error].
   ///
-  /// The register is read under its limit in [slugLimits] unless
+  /// The register is read under its limit in [_slugLimits] unless
   /// `--max-slug-length` names one for the run.
   RenderCommand({
     StringSink? output,
     StringSink? error,
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+    this._slugLimits = const DecisionSlugLimits(),
   }) : _output = output ?? stdout,
-       _error = error ?? stderr,
-       _slugLimits = slugLimits {
+       _error = error ?? stderr {
     argParser
       ..addOption(
         'template',

@@ -41,7 +41,7 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           # Keep in step with ci.yaml.
-          sdk: 3.12.2
+          sdk: 3.14.3
       - run: dart pub get
       - name: Compile
         run: |
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: 3.12.2
+          sdk: 3.14.3
       - uses: actions/checkout@v4
         with:
           repository: memento-engineering/homebrew-tap

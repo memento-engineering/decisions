@@ -72,23 +72,20 @@ final class DecisionMutationException implements Exception {
 
 /// Transactional writer for the three permitted decision-force operations.
 final class DecisionMutationService implements DecisionMutator {
-  /// Creates a service resolving `<repo>#<slug>` successors through [roster].
+  /// Creates a service resolving `<repo>#<slug>` successors through [_roster].
   ///
-  /// The candidate register is checked by [linter] when one is supplied, and
-  /// otherwise by a linter over the same [roster], so the mutation and the
+  /// The candidate register is checked by [_linter] when one is supplied, and
+  /// otherwise by a linter over the same [_roster], so the mutation and the
   /// check never disagree about which registers are visible. The register is
   /// read, and the default linter parses the candidate, under the register's
-  /// limit in [slugLimits]. [committedText] answers whether the text an
+  /// limit in [_slugLimits]. [_committedText] answers whether the text an
   /// operation would cut is committed.
   const DecisionMutationService({
-    DecisionLinter? linter,
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-    CommittedTextReader committedText = const GitCommittedTextReader(),
-  }) : _linter = linter,
-       _roster = roster,
-       _slugLimits = slugLimits,
-       _committedText = committedText;
+    this._linter,
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+    this._committedText = const GitCommittedTextReader(),
+  });
 
   final DecisionLinter? _linter;
   final DecisionRoster _roster;
@@ -592,16 +589,14 @@ Map<String, File> _copyCandidateRegister({
 /// A move decides nothing, so no entry is recorded and no force changes: the
 /// rewrite touches only the `register.surfaces` list of each entry it names.
 final class DecisionResurfaceService {
-  /// Creates a service whose candidate register is checked by [linter] when
-  /// one is supplied, and otherwise by a linter over [roster]. The register
-  /// is read, and the default linter parses, under its limit in [slugLimits].
+  /// Creates a service whose candidate register is checked by [_linter] when
+  /// one is supplied, and otherwise by a linter over [_roster]. The register
+  /// is read, and the default linter parses, under its limit in [_slugLimits].
   const DecisionResurfaceService({
-    DecisionLinter? linter,
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _linter = linter,
-       _roster = roster,
-       _slugLimits = slugLimits;
+    this._linter,
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+  });
 
   final DecisionLinter? _linter;
   final DecisionRoster _roster;
@@ -855,20 +850,17 @@ final class DecisionResurfaceService {
 /// finding on an entry it cuts refuses the write; the successor may itself be
 /// retired and not yet cut.
 final class DecisionPruneService {
-  /// Creates a service whose candidate register is checked by [linter] when
-  /// one is supplied, and otherwise by a linter over [roster], which also
+  /// Creates a service whose candidate register is checked by [_linter] when
+  /// one is supplied, and otherwise by a linter over [_roster], which also
   /// resolves `<repo>#<slug>` successors. The register is read, and the
-  /// default linter parses, under its limit in [slugLimits]. [committedText]
+  /// default linter parses, under its limit in [_slugLimits]. [_committedText]
   /// answers whether the text a cut would remove is committed.
   const DecisionPruneService({
-    DecisionLinter? linter,
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-    CommittedTextReader committedText = const GitCommittedTextReader(),
-  }) : _linter = linter,
-       _roster = roster,
-       _slugLimits = slugLimits,
-       _committedText = committedText;
+    this._linter,
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+    this._committedText = const GitCommittedTextReader(),
+  });
 
   final DecisionLinter? _linter;
   final DecisionRoster _roster;

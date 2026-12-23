@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-citation-graph-is-proved-in-dafny-and-runs-on-the-generated-dart
   bead: "dec-p6v"
   legacy-id: null
 ---
