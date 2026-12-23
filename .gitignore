@@ -16,3 +16,6 @@ pubspec.lock
 
 # bd process lock; bd never deletes it
 *.gate.lock*
+
+# fvm's link to the SDK that .fvmrc pins
+.fvm/
