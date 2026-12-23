@@ -14,8 +14,10 @@ register:
     - "cli/dart/decisions/lib/src/graph.dart"
     - "tool/generate_graph.sh"
     - "cli/dart/decisions/test/support/reference_graph.dart"
+    - ".fvmrc"
   obsoletes: []
-  updates: []
+  updates:
+    - "decisions-pins-its-sdk-with-fvm-and-ci-runs-the-same-dart"
   obsoleted-by: null
   updated-by: []
   bead: null
@@ -56,11 +58,13 @@ runs on it, behind an adapter that keeps that package's public API.**
 4. **One pinned commit of `dafny_dart` gives both the translator and the runtime library.**
    `decisions_graph` depends on `dafny_values` by git reference, and the script takes the
    translator from the same commit.
-5. **Both packages require Dart 3.13,** because the generated Dart does. The workflows pin Dart
-   3.14.5.
-6. **Parsing stays hand-written** in `decisions`. Reading files, YAML, statuses and the `#`
+5. **Both packages require Dart 3.13,** because the generated Dart does.
+6. **The SDK pin moves to Flutter 3.50.3, whose Dart is 3.14.3.** The Dart of the earlier pin,
+   3.12.2, cannot build the generated code. `.fvmrc`, every workflow and the format move in this
+   one change, as `decisions#decisions-pins-its-sdk-with-fvm-and-ci-runs-the-same-dart` requires. 3.50.3 is the Flutter that grid pins.
+7. **Parsing stays hand-written** in `decisions`. Reading files, YAML, statuses and the `#`
    reference syntax is Dart; the generated code starts from parsed entries.
-7. **The hand-written graph stays as a test-only reference** in `decisions`,
+8. **The hand-written graph stays as a test-only reference** in `decisions`,
    `test/support/reference_graph.dart`. `test/graph_agreement_test.dart` compares the two on the
    repository's registers and on random graphs.
 
@@ -75,7 +79,8 @@ code.
   input, not only for the tested ones.
 * Good, because without a cycle of `obsoletes` edges every superseded entry provably leads to one
   that is not superseded.
-* Bad, because every user who runs the tool from source needs Dart 3.13 or later.
+* Bad, because every user who runs the tool from source needs Dart 3.13 or later, and a station
+  host needs Flutter 3.50.3 installed.
 * Bad, because a graph change now needs Dafny, and a maintainer who can read and repair a proof.
 * Bad, because the gate cannot see a stale generated file: only the CI job has Dafny.
 * Bad, because the repository has a third package to resolve and gate.
