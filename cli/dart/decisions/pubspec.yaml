@@ -14,12 +14,13 @@ environment:
 
 dependencies:
   args: ^2.6.0
-  # The decision graph generated from its Dafny spec, which lib/src/graph.dart
-  # adapts to this package's API.
-  decisions_graph:
+  # The value types that lib/src/decision_graph.g.dart uses. That file is generated
+  # from spec/DecisionGraph.dfy by the translator at this same commit: see
+  # tool/generate_graph.sh at the repository root.
+  dafny_values:
     git:
       url: https://github.com/memento-engineering/dafny_dart.git
-      path: examples/decisions_graph
+      path: packages/dafny_values
       ref: 1580fc4fcfe46aac352c9163f1ed4aa85a10bda9
   glob: ^2.2.0
   json_annotation: ^4.12.0

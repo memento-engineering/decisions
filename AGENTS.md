@@ -32,14 +32,16 @@ preference.
 | `rubrics/` | **canonical** rubric source — `decision-alignment`, the committee lens |
 | `docs/decisions/` | this repo's own register — self-hosted |
 | `cli/dart/decisions/` | the deterministic engine; no grid dependency |
+| `cli/dart/decisions/spec/` | the Dafny spec of the citation graph, with the proofs of its rules — the source of `lib/src/decision_graph.g.dart` |
 | `grid_assets/decisions_grid_assets/` | the tier-2 grid adapter |
 | `gc_pack/decisions/` | the Gas City pack — generated skill stubs, a doctor shim over `decisions doctor`, its install page |
 | `gc_pack/e2e.sh` | maintainer harness: runs the pack through a real gc, one scenario per claim in the pack README |
 | `.github/actions/lint-gate/` | the vended register CI gate: a composite action adopters pin by release tag, running `decisions lint --gate` from the released binary |
 
-Five surfaces are **copies or generated output**. Editing the copy is always wrong: the test
-named beside each one fails, and its generator (`assets install`, `generate_grid_assets`,
-`generate_guides` or `skills install`) overwrites the edit:
+Six surfaces are **copies or generated output**. Editing the copy is always wrong: the test
+or CI job named beside each one fails, and its generator (`assets install`,
+`generate_grid_assets`, `generate_guides`, `generate_graph.sh` or `skills install`) overwrites
+the edit:
 
 - `grid_assets/.../extension/station_overlay/claude/skills/**` mirrors `skills/**` byte for byte
   (`decide_skill_test.dart`, `ratify_skill_test.dart`, `asset_pack_test.dart`).
@@ -51,6 +53,16 @@ named beside each one fails, and its generator (`assets install`, `generate_grid
 - `cli/dart/decisions/lib/src/guides.g.dart` is generated from `skills/*/SKILL.md` and is what
   `decisions guide` prints. Regenerate with `dart run tool/generate_guides.dart` from
   `cli/dart/decisions`; `guides_test.dart` fails while it is stale.
+- `cli/dart/decisions/lib/src/decision_graph.g.dart` is generated from
+  `cli/dart/decisions/spec/DecisionGraph.dfy` by the Dart backend for Dafny in
+  `memento-engineering/dafny_dart`. To change how references resolve, how edges are built, what
+  force an entry has or how cycles are found, change the spec and its proofs, then run
+  `tool/generate_graph.sh` from the repo root: it proves the spec before it writes. It fetches the
+  translator at the commit `pubspec.yaml` pins for `dafny_values`; `DAFNY_DART=<checkout>` uses
+  one you already have. No test sees a stale file, because the gate has no Dafny: CI's
+  `verified_graph` job does. `lib/src/graph.dart` is the hand-written adapter over it, and
+  `test/graph_agreement_test.dart` compares the adapter with the hand-written graph kept in
+  `test/support/reference_graph.dart`.
 - `gc_pack/decisions/skills/**` is `decisions skills install` output, pinned byte for byte by
   `cli/dart/decisions/test/gc_pack_test.dart`. Regenerate from `cli/dart/decisions` with
   `dart run bin/decisions.dart skills install ../../../gc_pack/decisions/skills`. A stub carries

@@ -32,6 +32,30 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart test
 
+  # cli/dart/decisions/lib/src/decision_graph.g.dart is generated from
+  # spec/DecisionGraph.dfy. This job has Dafny prove the spec and fails when the
+  # committed Dart is not what the pinned translator writes from it. The
+  # translator brings its own Dafny, .NET SDK and Dart SDK.
+  verified_graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the pinned dafny_dart commit
+        id: pin
+        run: echo "ref=$(tool/generate_graph.sh --print-ref)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .tools/dafny_dart/.tools/dafny
+            .tools/dafny_dart/.tools/dotnet
+            .tools/dafny_dart/.tools/dart-sdk
+          key: dafny-dart-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.ref }}
+      - name: Prove the spec and regenerate
+        run: tool/generate_graph.sh
+      - name: Fail if regeneration differs from the commit
+        run: git diff --exit-code -- cli/dart/decisions
+
   # The pack README's claims about gc behaviour, checked against a real gc by
   # gc_pack/e2e.sh. The gc, bd and dolt it runs are pinned releases whose
   # sha256s live in .github/actions/gc-sandbox-tools, shared with release.yaml's
