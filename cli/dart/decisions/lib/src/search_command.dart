@@ -14,19 +14,17 @@ import 'slug_limit_option.dart';
 final class DecisionSearchCommand extends Command<int> {
   /// Creates the command with lazy register resolution and injectable sinks.
   ///
-  /// Every register is read under its limit in [slugLimits] unless
+  /// Every register is read under its limit in [_slugLimits] unless
   /// `--max-slug-length` names one for the run.
   DecisionSearchCommand({
     RegisterPathResolver? registerPaths,
     StringSink? output,
     StringSink? error,
-    DecisionSearchService service = const DecisionSearchService(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
+    this._service = const DecisionSearchService(),
+    this._slugLimits = const DecisionSlugLimits(),
   }) : _registerPaths = registerPaths ?? _defaultRegisterPaths,
-       _slugLimits = slugLimits,
        _output = output ?? stdout,
-       _error = error ?? stderr,
-       _service = service {
+       _error = error ?? stderr {
     argParser
       ..addFlag(
         'json',

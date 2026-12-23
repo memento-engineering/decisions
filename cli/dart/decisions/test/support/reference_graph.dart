@@ -175,14 +175,11 @@ final class DecisionGraph {
   }
 
   DecisionGraph._({
-    required Map<String, DecisionEntry> entries,
-    required Map<String, DecisionEntry> references,
-    required List<DecisionEdge> edges,
-    required List<PendingDecisionEdge> pendingEdges,
-  }) : _entries = entries,
-       _references = references,
-       _edges = edges,
-       _pendingEdges = pendingEdges;
+    required this._entries,
+    required this._references,
+    required this._edges,
+    required this._pendingEdges,
+  });
 
   final Map<String, DecisionEntry> _entries;
   final Map<String, DecisionEntry> _references;

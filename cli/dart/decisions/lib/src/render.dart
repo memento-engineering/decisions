@@ -240,9 +240,9 @@ void _validateTemplate(String template) {
     '{{superseded_by}}',
     '{{body}}',
   };
-  final tokens = RegExp(
-    r'{{(?:#|/)?[a-z_]+}}',
-  ).allMatches(template).map((match) => match.group(0)!);
+  final tokens = RegExp(r'{{(?:#|/)?[a-z_]+}}')
+      .allMatches(template)
+      .map((match) => match.group(0)!);
   final unknown = tokens.where((token) => !allowed.contains(token)).toSet();
   if (unknown.isNotEmpty) {
     final sorted = unknown.toList()..sort();

@@ -113,9 +113,8 @@ void main() {
     });
 
     test('still reports a lowercase file that is not a well-formed entry', () {
-      File(
-        p.join(register.path, 'notes.md'),
-      ).writeAsStringSync('# Notes\n\nNot an entry.\n');
+      File(p.join(register.path, 'notes.md'))
+          .writeAsStringSync('# Notes\n\nNot an entry.\n');
 
       final result = const DecisionLintService().lint(
         registerPath: register.path,
@@ -146,9 +145,8 @@ void main() {
         successor: 'replacement',
       );
 
-      final target = readRegister(
-        register.path,
-      ).singleWhere((entry) => entry.slug == 'old-rule');
+      final target = readRegister(register.path)
+          .singleWhere((entry) => entry.slug == 'old-rule');
       expect(target.status, 'superseded by replacement');
       expect(target.cachedObsoletedBy, 'replacement');
       expect(readme.readAsStringSync(), readmeBefore);

@@ -245,13 +245,12 @@ final class DecisionClauseException implements Exception {
 
 /// Lists the clauses a clause map has to account for.
 final class DecisionClauseService {
-  /// Creates a service that reads `<repo>#<slug>` amendments through [roster]
-  /// and the register under its limit in [slugLimits].
+  /// Creates a service that reads `<repo>#<slug>` amendments through [_roster]
+  /// and the register under its limit in [_slugLimits].
   const DecisionClauseService({
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _roster = roster,
-       _slugLimits = slugLimits;
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+  });
 
   final DecisionRoster _roster;
   final DecisionSlugLimits _slugLimits;

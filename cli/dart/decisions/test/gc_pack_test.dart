@@ -53,9 +53,8 @@ void main() {
 
     test('each defers to `decisions guide <name>`', () {
       for (final guide in bundledGuides) {
-        final stub = File(
-          p.join(_pack, 'skills', guide.name, 'SKILL.md'),
-        ).readAsStringSync();
+        final stub = File(p.join(_pack, 'skills', guide.name, 'SKILL.md'))
+            .readAsStringSync();
         expect(stub, contains('Run `decisions guide ${guide.name}`'));
       }
     });
@@ -88,9 +87,10 @@ void main() {
   });
 
   test('doctor.toml describes the check and runs it at warm-up', () {
-    final lines = File(
-      p.join(_pack, 'doctor', 'binary', 'doctor.toml'),
-    ).readAsLinesSync().where((line) => line.trim().isNotEmpty).toList();
+    final lines = File(p.join(_pack, 'doctor', 'binary', 'doctor.toml'))
+        .readAsLinesSync()
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
 
     expect(lines, hasLength(2));
     expect(lines.first, matches(RegExp(r'^description = "[^"\\]+"$')));

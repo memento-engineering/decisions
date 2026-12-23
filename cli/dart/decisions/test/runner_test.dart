@@ -183,9 +183,8 @@ A fixture decision body.
 
   test('--version prints the artifact version and the spec', () async {
     final output = StringBuffer();
-    final code = await DecisionsCommandRunner(
-      output: output,
-    ).run(['--version']);
+    final code = await DecisionsCommandRunner(output: output)
+        .run(['--version']);
 
     expect(code, 0);
     expect(

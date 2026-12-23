@@ -464,11 +464,8 @@ void main() {
       write(p.join(skills, 'decide', 'SKILL.md'), 'mine\n');
       final schema = JsonSchema.create(
         jsonDecode(
-              File(
-                '../../../schema/doctor-result.schema.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, Object?>,
+          File('../../../schema/doctor-result.schema.json').readAsStringSync(),
+        ) as Map<String, Object?>,
       );
 
       for (final args in [

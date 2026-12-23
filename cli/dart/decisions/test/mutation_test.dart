@@ -1306,8 +1306,8 @@ void main() {
     final before = target.readAsBytesSync();
 
     expect(
-      () =>
-          const DecisionMutationService(committedText: _BacktickPath()).vacate(
+      () => const DecisionMutationService(committedText: _BacktickPath())
+          .vacate(
             registerPath: register.path,
             repoRoot: sandbox.path,
             target: 'withdrawn-rule',

@@ -181,21 +181,18 @@ abstract interface class DecisionRecorder {
 final class DecisionRecordService implements DecisionRecorder {
   /// Creates a service whose default date comes from [clock] (local time by
   /// default) and whose candidate lint resolves `<repo>#<slug>` edges
-  /// through [roster].
+  /// through [_roster].
   ///
-  /// The candidate register is checked by [linter] when one is supplied, and
-  /// otherwise by a linter over the same [roster]. The slug, the register's
+  /// The candidate register is checked by [_linter] when one is supplied, and
+  /// otherwise by a linter over the same [_roster]. The slug, the register's
   /// existing entries and the default candidate lint all apply the register's
-  /// limit in [slugLimits].
+  /// limit in [_slugLimits].
   DecisionRecordService({
     DateTime Function()? clock,
-    DecisionLinter? linter,
-    DecisionRoster roster = const DecisionRegisterRoster.empty(),
-    DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
-  }) : _clock = clock ?? DateTime.now,
-       _linter = linter,
-       _roster = roster,
-       _slugLimits = slugLimits;
+    this._linter,
+    this._roster = const DecisionRegisterRoster.empty(),
+    this._slugLimits = const DecisionSlugLimits(),
+  }) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
   final DecisionLinter? _linter;

@@ -208,14 +208,11 @@ List<Command<int>> _verbs({
 
 final class _LintCommand extends Command<int> {
   _LintCommand({
-    required DecisionLinter? linter,
-    required RegisterPathResolver registerPaths,
-    required DecisionSlugLimits slugLimits,
-    required StringSink output,
-  }) : _linter = linter,
-       _registerPaths = registerPaths,
-       _slugLimits = slugLimits,
-       _output = output {
+    required this._linter,
+    required this._registerPaths,
+    required this._slugLimits,
+    required this._output,
+  }) {
     argParser
       ..addOption(
         'repo-root',
@@ -346,21 +343,14 @@ enum _ForceVerb {
 final class _MutationCommand extends Command<int> {
   _MutationCommand({
     required _ForceVerb verb,
-    required DecisionMutator? mutator,
-    required DecisionLinter? linter,
-    required RegisterPathResolver registerPaths,
-    required DecisionSlugLimits slugLimits,
-    required CommittedTextReader committedText,
-    required StringSink output,
-    required StringSink error,
-  }) : _verb = verb,
-       _mutator = mutator,
-       _linter = linter,
-       _registerPaths = registerPaths,
-       _slugLimits = slugLimits,
-       _committedText = committedText,
-       _output = output,
-       _error = error {
+    required this._mutator,
+    required this._linter,
+    required this._registerPaths,
+    required this._slugLimits,
+    required this._committedText,
+    required this._output,
+    required this._error,
+  }) : _verb = verb {
     argParser
       ..addOption(
         verb.successorOption,
@@ -450,14 +440,11 @@ final class _MutationCommand extends Command<int> {
 /// `decisions clauses`: prints the clause map an author fills in.
 final class _ClausesCommand extends Command<int> {
   _ClausesCommand({
-    required RegisterPathResolver registerPaths,
-    required DecisionSlugLimits slugLimits,
-    required StringSink output,
-    required StringSink error,
-  }) : _registerPaths = registerPaths,
-       _slugLimits = slugLimits,
-       _output = output,
-       _error = error {
+    required this._registerPaths,
+    required this._slugLimits,
+    required this._output,
+    required this._error,
+  }) {
     argParser
       ..addOption(
         'register',
@@ -532,18 +519,13 @@ final class _ClausesCommand extends Command<int> {
 /// `decisions prune`: cuts entries retired earlier to their stubs.
 final class _PruneCommand extends Command<int> {
   _PruneCommand({
-    required DecisionLinter? linter,
-    required RegisterPathResolver registerPaths,
-    required DecisionSlugLimits slugLimits,
-    required CommittedTextReader committedText,
-    required StringSink output,
-    required StringSink error,
-  }) : _linter = linter,
-       _registerPaths = registerPaths,
-       _slugLimits = slugLimits,
-       _committedText = committedText,
-       _output = output,
-       _error = error {
+    required this._linter,
+    required this._registerPaths,
+    required this._slugLimits,
+    required this._committedText,
+    required this._output,
+    required this._error,
+  }) {
     argParser
       ..addFlag(
         'all',
@@ -657,16 +639,12 @@ final class _PruneCommand extends Command<int> {
 /// `decisions resurface`: re-points one surface glob after a move.
 final class _ResurfaceCommand extends Command<int> {
   _ResurfaceCommand({
-    required DecisionLinter? linter,
-    required RegisterPathResolver registerPaths,
-    required DecisionSlugLimits slugLimits,
-    required StringSink output,
-    required StringSink error,
-  }) : _linter = linter,
-       _registerPaths = registerPaths,
-       _slugLimits = slugLimits,
-       _output = output,
-       _error = error {
+    required this._linter,
+    required this._registerPaths,
+    required this._slugLimits,
+    required this._output,
+    required this._error,
+  }) {
     argParser
       ..addOption(
         'from',

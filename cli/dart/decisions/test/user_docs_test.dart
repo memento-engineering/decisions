@@ -29,9 +29,9 @@ void main() {
 
     setUpAll(() {
       readme = File(p.join(_repoRoot, 'README.md')).readAsStringSync();
-      verbs = DecisionsCommandRunner(
-        output: StringBuffer(),
-      ).commands.keys.where((verb) => verb != 'help').toList();
+      verbs = DecisionsCommandRunner(output: StringBuffer()).commands.keys
+          .where((verb) => verb != 'help')
+          .toList();
     });
 
     test('in the tier table', () {
@@ -72,9 +72,9 @@ void main() {
 
     setUpAll(() {
       spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
-      verbs = DecisionsCommandRunner(
-        output: StringBuffer(),
-      ).commands.keys.where((verb) => verb != 'help').toList();
+      verbs = DecisionsCommandRunner(output: StringBuffer()).commands.keys
+          .where((verb) => verb != 'help')
+          .toList();
     });
 
     test('its tier table names capabilities, not verbs', () {
@@ -161,9 +161,8 @@ void main() {
     final style = p.join(register, 'STYLE.md');
     final output = StringBuffer();
 
-    final code = await DecisionsCommandRunner(
-      output: output,
-    ).run(['guide', 'decide', '--register', register]);
+    final code = await DecisionsCommandRunner(output: output)
+        .run(['guide', 'decide', '--register', register]);
 
     expect(code, 0);
     expect(output.toString(), contains('# Register style guide: $style\n'));
@@ -171,9 +170,9 @@ void main() {
   });
 
   test('SPEC.md states the slug limit and its default', () {
-    final spec = File(
-      p.join(_repoRoot, 'SPEC.md'),
-    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+    final spec = File(p.join(_repoRoot, 'SPEC.md'))
+        .readAsStringSync()
+        .replaceAll(RegExp(r'\s+'), ' ');
     expect(spec, contains('slug limit, 80 characters'));
     expect(spec, contains('unless the register sets another'));
   });
@@ -232,9 +231,8 @@ void main() {
 
     setUpAll(() {
       spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
-      template = File(
-        p.join(_repoRoot, 'templates', 'retired.md'),
-      ).readAsStringSync();
+      template = File(p.join(_repoRoot, 'templates', 'retired.md'))
+          .readAsStringSync();
     });
 
     test('SPEC.md limits body immutability to an entry in force', () {
@@ -334,9 +332,8 @@ ${forms[index]}''');
     test('the register holds the ruling on what prune refuses', () {
       const slug =
           'decisions-prune-refuses-only-on-findings-of-the-entries-it-cuts';
-      final entry = readRegister(
-        p.join(_repoRoot, 'docs', 'decisions'),
-      ).singleWhere((entry) => entry.slug == slug);
+      final entry = readRegister(p.join(_repoRoot, 'docs', 'decisions'))
+          .singleWhere((entry) => entry.slug == slug);
       expect(p.basename(entry.file), '2026-12-21-$slug.md');
       expect(entry.status, 'accepted');
     });
@@ -457,13 +454,10 @@ ${forms[index]}''');
   });
 
   test('the entry schema leaves the slug length to the slug limit', () {
-    final schema =
-        jsonDecode(
-              File(
-                p.join(_repoRoot, 'schema', 'decision.schema.json'),
-              ).readAsStringSync(),
-            )
-            as Map<String, Object?>;
+    final schema = jsonDecode(
+      File(p.join(_repoRoot, 'schema', 'decision.schema.json'))
+          .readAsStringSync(),
+    ) as Map<String, Object?>;
     final slug =
         (((schema['properties']! as Map)['register']! as Map)['properties']!
                 as Map)['slug']!

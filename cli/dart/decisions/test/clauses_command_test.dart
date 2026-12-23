@@ -108,11 +108,8 @@ void main() {
     final Object? decoded = jsonDecode(output.toString());
     final schema = JsonSchema.create(
       jsonDecode(
-            File(
-              '../../../schema/decision-clauses.schema.json',
-            ).readAsStringSync(),
-          )
-          as Map<String, Object?>,
+        File('../../../schema/decision-clauses.schema.json').readAsStringSync(),
+      ) as Map<String, Object?>,
     );
     final validation = schema.validate(decoded);
     expect(validation.isValid, isTrue, reason: '${validation.errors}');

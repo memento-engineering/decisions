@@ -7,14 +7,12 @@ part of 'guide.dart';
 const _bundledGuides = <Guide>[
   Guide(
     name: 'decide',
-    description:
-        'Use right after a placement, naming, seam, policy or human ruling has been decided, by an agent or a human, to record it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for changing an existing decision\'s force; that is the ratify skill.',
+    description: 'Use right after a placement, naming, seam, policy or human ruling has been decided, by an agent or a human, to record it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for changing an existing decision\'s force; that is the ratify skill.',
     body: _decideBody,
   ),
   Guide(
     name: 'ratify',
-    description:
-        'Hold a docket for one decision register - compute the four ratified trigger signals, present a bounded worksheet of the decisions needing a force change with a proposed disposition and its evidence, and record every ruling as an entry plus its force operation.',
+    description: 'Hold a docket for one decision register - compute the four ratified trigger signals, present a bounded worksheet of the decisions needing a force change with a proposed disposition and its evidence, and record every ruling as an entry plus its force operation.',
     body: _ratifyBody,
   ),
 ];

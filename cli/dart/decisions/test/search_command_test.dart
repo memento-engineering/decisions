@@ -56,11 +56,9 @@ void main() {
         .toList(growable: false);
     final schema = JsonSchema.create(
       jsonDecode(
-            File(
-              '../../../schema/decision-search-hit.schema.json',
-            ).readAsStringSync(),
-          )
-          as Map<String, Object?>,
+        File('../../../schema/decision-search-hit.schema.json')
+            .readAsStringSync(),
+      ) as Map<String, Object?>,
     );
 
     expect(hits, hasLength(2));
@@ -193,55 +191,49 @@ void main() {
 
     tearDown(() => sandbox.deleteSync(recursive: true));
 
-    test(
-      'finds the source entry and names the limit and the unparsed file',
-      () async {
-        expect(_overlongSlug, hasLength(81));
-        final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
-        final overlong = _write(register, _overlongSlug);
-        final source = _write(
-          register,
-          'amending-rule',
-          title: 'Zebra crossings amend the long rule',
-          updates: _overlongSlug,
-        );
-        _write(register, 'clean-rule');
+    test('finds the source entry and names the limit and the unparsed file', () async {
+      expect(_overlongSlug, hasLength(81));
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      final overlong = _write(register, _overlongSlug);
+      final source = _write(
+        register,
+        'amending-rule',
+        title: 'Zebra crossings amend the long rule',
+        updates: _overlongSlug,
+      );
+      _write(register, 'clean-rule');
 
-        final result = await _runCli(['search', 'zebra'], [register]);
+      final result = await _runCli(['search', 'zebra'], [register]);
 
-        expect(result.code, 0);
-        expect(result.out, contains('alpha#amending-rule [accepted]'));
-        expect(result.out, contains('1 hit(s) across 1 register(s)'));
-        expect(result.out, isNot(contains('[entry.schema]')));
-        expect(result.out, isNot(contains('[edge.dangling-local]')));
-        expect(const LineSplitter().convert(result.err), [
-          '$overlong: [entry.schema] invalid `slug`: '
-              '81 characters, over the limit of 80; '
-              '--max-slug-length <n> reads a register with longer slugs',
-          '$source: [edge.dangling-local] authored reference "$_overlongSlug" '
-              'does not resolve: 2026-01-01-$_overlongSlug.md holds it and does '
-              'not parse',
-        ]);
+      expect(result.code, 0);
+      expect(result.out, contains('alpha#amending-rule [accepted]'));
+      expect(result.out, contains('1 hit(s) across 1 register(s)'));
+      expect(result.out, isNot(contains('[entry.schema]')));
+      expect(result.out, isNot(contains('[edge.dangling-local]')));
+      expect(const LineSplitter().convert(result.err), [
+        '$overlong: [entry.schema] invalid `slug`: '
+            '81 characters, over the limit of 80; '
+            '--max-slug-length <n> reads a register with longer slugs',
+        '$source: [edge.dangling-local] authored reference "$_overlongSlug" '
+            'does not resolve: 2026-01-01-$_overlongSlug.md holds it and does '
+            'not parse',
+      ]);
 
-        // Lint also reports the fixture's unmatched surfaces, left out here.
-        final linted = const DecisionLintService()
-            .lint(
-              registerPath: register,
-              repoRoot: p.join(sandbox.path, 'alpha'),
-            )
-            .diagnostics
-            .where(
-              (item) => const {
-                DecisionLintRules.entrySchema,
-                DecisionLintRules.edgeDanglingLocal,
-              }.contains(item.ruleId),
-            );
-        expect(linted, hasLength(2));
-        for (final item in linted) {
-          expect(result.err, contains('[${item.ruleId}] ${item.message}\n'));
-        }
-      },
-    );
+      // Lint also reports the fixture's unmatched surfaces, left out here.
+      final linted = const DecisionLintService()
+          .lint(registerPath: register, repoRoot: p.join(sandbox.path, 'alpha'))
+          .diagnostics
+          .where(
+            (item) => const {
+              DecisionLintRules.entrySchema,
+              DecisionLintRules.edgeDanglingLocal,
+            }.contains(item.ruleId),
+          );
+      expect(linted, hasLength(2));
+      for (final item in linted) {
+        expect(result.err, contains('[${item.ruleId}] ${item.message}\n'));
+      }
+    });
   });
 
   group('search over a register that cannot be read', () {

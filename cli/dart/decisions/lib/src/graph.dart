@@ -139,12 +139,10 @@ final class DecisionGraph {
 
   DecisionGraph._(
     this._graph, {
-    required Map<String, DecisionEntry> entries,
-    required Map<verified.Edge, DecisionEdge> edgeOf,
-    required Map<verified.PendingEdge, PendingDecisionEdge> pendingEdgeOf,
-  }) : _entries = entries,
-       _edgeOf = edgeOf,
-       _pendingEdgeOf = pendingEdgeOf;
+    required this._entries,
+    required this._edgeOf,
+    required this._pendingEdgeOf,
+  });
 
   final verified.Graph _graph;
   final Map<String, DecisionEntry> _entries;

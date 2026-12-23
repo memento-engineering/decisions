@@ -39,9 +39,9 @@ void main() {
       _selfHostedRegister,
       for (final directory in [
         Directory(_fixtures),
-        ...Directory(
-          _fixtures,
-        ).listSync(recursive: true).whereType<Directory>(),
+        ...Directory(_fixtures)
+            .listSync(recursive: true)
+            .whereType<Directory>(),
       ])
         if (directory.listSync().whereType<File>().any(
           (file) => isDecisionEntryFile(file.path),

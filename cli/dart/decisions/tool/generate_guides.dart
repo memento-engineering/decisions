@@ -34,9 +34,8 @@ void main(List<String> arguments) {
 Map<String, String> readSkills(String directory) => {
   for (final skill in Directory(directory).listSync().whereType<Directory>())
     if (File(p.join(skill.path, 'SKILL.md')).existsSync())
-      p.basename(skill.path): File(
-        p.join(skill.path, 'SKILL.md'),
-      ).readAsStringSync(),
+      p.basename(skill.path): File(p.join(skill.path, 'SKILL.md'))
+          .readAsStringSync(),
 };
 
 /// Renders the generated library from skill files keyed by directory name.
@@ -60,15 +59,17 @@ String renderGuides(Map<String, String> skills) {
     final constant = '_${_camel(name)}Body';
     bodies[constant] = skill.body;
     final description = _quote(skill.description);
-    // dart format keeps a value beside its name only when the line fits.
+    // dart format moves a value to its own line only when it fits there and
+    // does not fit beside its name.
     final descriptionLine = '    description: $description,';
+    final ownLine = '        $description,';
     buffer
       ..writeln('  Guide(')
       ..writeln('    name: ${_quote(name)},')
       ..writeln(
-        descriptionLine.length <= 80
-            ? descriptionLine
-            : '    description:\n        $description,',
+        descriptionLine.length > 80 && ownLine.length <= 80
+            ? '    description:\n$ownLine'
+            : descriptionLine,
       )
       ..writeln('    body: $constant,')
       ..writeln('  ),');

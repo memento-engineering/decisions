@@ -317,9 +317,8 @@ void main() {
       final vacated = writeVacated();
       write('plain-rule', day: 5);
       for (final name in ['README.md', 'STYLE.md']) {
-        File(
-          p.join(register.path, name),
-        ).writeAsStringSync('# $name\n\n$_authoredText\n');
+        File(p.join(register.path, name))
+            .writeAsStringSync('# $name\n\n$_authoredText\n');
       }
       commitAll(root);
       expect(
@@ -610,9 +609,9 @@ void main() {
     commitAll(root, message: 'prune');
 
     final last = target.readAsLinesSync().last;
-    final command = RegExp(
-      r'^Original text: `(.+)`$',
-    ).firstMatch(last)!.group(1)!;
+    final command = RegExp(r'^Original text: `(.+)`$')
+        .firstMatch(last)!
+        .group(1)!;
     expect(command, 'git log -p -- docs/decisions/2026-01-01-old-rule.md');
     final shown = Process.runSync(
       'sh',

@@ -125,34 +125,31 @@ void main() {
     );
   });
 
-  test(
-    'keeps a clean roster decision when a sibling entry exceeds the 80-character cap',
-    () {
-      final union = DecisionIndex.fromRegisterPaths([
-        _sourceRegister,
-        _malformedRegister,
-      ]);
+  test('keeps a clean roster decision when a sibling entry exceeds the 80-character cap', () {
+    final union = DecisionIndex.fromRegisterPaths([
+      _sourceRegister,
+      _malformedRegister,
+    ]);
 
-      expect(
-        union.decisions.map(
-          (decision) => '${decision.originRegister}#${decision.slug}',
-        ),
-        unorderedEquals([
-          'source_repo#watcher-policy',
-          'malformed_repo#healthy-rule',
-          'malformed_repo#$_liveSlug',
-        ]),
-      );
-      final filtered = union.governing('source_repo/lib/watcher/service.dart');
-      expect(
-        filtered.decisions.map(
-          (decision) => '${decision.originRegister}#${decision.slug}',
-        ),
-        ['source_repo#watcher-policy'],
-      );
-      expect(filtered.diagnostics.single.file, _malformedEntry);
-    },
-  );
+    expect(
+      union.decisions.map(
+        (decision) => '${decision.originRegister}#${decision.slug}',
+      ),
+      unorderedEquals([
+        'source_repo#watcher-policy',
+        'malformed_repo#healthy-rule',
+        'malformed_repo#$_liveSlug',
+      ]),
+    );
+    final filtered = union.governing('source_repo/lib/watcher/service.dart');
+    expect(
+      filtered.decisions.map(
+        (decision) => '${decision.originRegister}#${decision.slug}',
+      ),
+      ['source_repo#watcher-policy'],
+    );
+    expect(filtered.diagnostics.single.file, _malformedEntry);
+  });
 
   test('index and lint share the malformed-entry reason', () {
     final indexed = DecisionIndex.fromRegisterPaths([_malformedRegister]);
@@ -231,15 +228,17 @@ void main() {
       _createCiRegister(bareRegister);
 
       expect(
-        DecisionIndex.fromRegisterPaths([
-          primaryRegister,
-        ]).decisions.single.originRegister,
+        DecisionIndex.fromRegisterPaths([primaryRegister])
+            .decisions
+            .single
+            .originRegister,
         'lenny',
       );
       expect(
-        DecisionIndex.fromRegisterPaths([
-          bareRegister,
-        ]).decisions.single.originRegister,
+        DecisionIndex.fromRegisterPaths([bareRegister])
+            .decisions
+            .single
+            .originRegister,
         'standalone-register',
       );
     } finally {
