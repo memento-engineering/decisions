@@ -10,16 +10,17 @@ executables:
   decisions: decisions
 
 environment:
-  sdk: ^3.11.0
+  sdk: ^3.13.0
 
 dependencies:
   args: ^2.6.0
   # The decision graph generated from its Dafny spec, which lib/src/graph.dart
-  # adapts to this package's API. The path is absolute on purpose: a relative one
-  # breaks tools that copy this package into a sandbox. It names one machine's
-  # checkout, so this is for a local branch only.
+  # adapts to this package's API.
   decisions_graph:
-    path: /Users/nico/development/engineering.memento/dafny_dart/examples/decisions_graph
+    git:
+      url: https://github.com/memento-engineering/dafny_dart.git
+      path: examples/decisions_graph
+      ref: 7735e5eb1bf895357f23c6b2f09cfa4a934573c4
   glob: ^2.2.0
   json_annotation: ^4.12.0
   path: ^1.9.0
