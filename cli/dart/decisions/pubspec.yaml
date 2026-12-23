@@ -20,7 +20,7 @@ dependencies:
     git:
       url: https://github.com/memento-engineering/dafny_dart.git
       path: examples/decisions_graph
-      ref: 7735e5eb1bf895357f23c6b2f09cfa4a934573c4
+      ref: 1580fc4fcfe46aac352c9163f1ed4aa85a10bda9
   glob: ^2.2.0
   json_annotation: ^4.12.0
   path: ^1.9.0
