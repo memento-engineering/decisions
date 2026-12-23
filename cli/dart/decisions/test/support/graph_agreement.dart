@@ -71,11 +71,11 @@ final class Summary {
 v.Entry toVerified(DecisionEntry entry) {
   final legacyId = entry.legacyId;
   return v.Entry(
-    entry.slug,
-    entry.file,
-    legacyId == null ? const v.None<String>() : v.Some<String>(legacyId),
+    slug: entry.slug,
+    file: entry.file,
+    legacyId: legacyId == null ? const v.None<String>() : v.Some(legacyId),
     // As ref.DecisionGraph.forceOf reads the status string.
-    switch (entry.status) {
+    status: switch (entry.status) {
       'accepted' => const v.StatusAccepted(),
       'deprecated' => const v.StatusDeprecated(),
       'rejected' => const v.StatusRejected(),
@@ -83,8 +83,8 @@ v.Entry toVerified(DecisionEntry entry) {
         const v.StatusSuperseded(),
       final value => v.StatusUnsupported(value),
     },
-    _references(entry.obsoletes),
-    _references(entry.updates),
+    obsoletes: _references(entry.obsoletes),
+    updates: _references(entry.updates),
   );
 }
 
@@ -96,20 +96,6 @@ v.ValueSeq<v.Reference> _references(List<String> references) =>
             ? v.CrossRegisterReference(text)
             : v.LocalReference(text),
     ]);
-
-/// The message the hand-written graph would throw for [error].
-String messageOf(v.GraphError error) => switch (error) {
-  v.DuplicateSlug(:final slug, :final first, :final second) =>
-    'duplicate slug "$slug" in "${first.file}" and "${second.file}"',
-  v.DuplicateReference(:final reference, :final first, :final second) =>
-    'duplicate reference "$reference" in "${first.file}" and '
-        '"${second.file}"',
-  v.UnresolvedReference(:final source, :final reference) =>
-    '"$source" points at unknown local entry "$reference"',
-  v.UnknownReference(:final reference) =>
-    'unknown entry reference "$reference"',
-  v.UnsupportedStatus(:final status) => 'unsupported status "$status"',
-};
 
 /// The outcome of one operation on either side: a value, or the message of the
 /// failure.
@@ -134,7 +120,7 @@ _Outcome _adapted(Object? Function() run) {
 _Outcome _proved<T>(v.Result<T> result, Object? Function(T value) view) =>
     switch (result) {
       v.Ok<T>(:final value) => (failed: false, value: view(value)),
-      v.Err<T>(:final error) => (failed: true, value: messageOf(error)),
+      v.Err<T>(:final error) => (failed: true, value: v.messageOf(error)),
     };
 
 /// Equality of nested lists, records of strings and enums, and identity of
@@ -190,8 +176,8 @@ final class _Comparison {
     tally.entries += input.length;
 
     final entries = v.ValueSeq<v.Entry>(verifiedInput);
-    final strict = v.buildGraph(entries, v.UnresolvedMode.failOnUnresolved);
-    final lenient = v.buildGraph(entries, v.UnresolvedMode.keepUnresolved);
+    final strict = v.buildGraph(entries);
+    final lenient = v.buildGraph(entries, mode: .keepUnresolved);
 
     // The default constructor.
     ref.DecisionGraph? strictGraph;
@@ -425,17 +411,23 @@ final class _Comparison {
       sameOutcome(
         '$at: outgoingFrom $label',
         _hand(() => edgeViews(hand.outgoingFrom(reference, kind: kind))),
-        _proved(v.outgoingFrom(graph, reference, filter), provedEdgeViews),
+        _proved(
+          v.outgoingFrom(graph, reference, kind: filter),
+          provedEdgeViews,
+        ),
       );
       sameOutcome(
         '$at: incomingTo $label',
         _hand(() => edgeViews(hand.incomingTo(reference, kind: kind))),
-        _proved(v.incomingTo(graph, reference, filter), provedEdgeViews),
+        _proved(v.incomingTo(graph, reference, kind: filter), provedEdgeViews),
       );
       sameOutcome(
         '$at: pendingFrom $label',
         _hand(() => pendingViews(hand.pendingFrom(reference, kind: kind))),
-        _proved(v.pendingFrom(graph, reference, filter), provedPendingViews),
+        _proved(
+          v.pendingFrom(graph, reference, kind: filter),
+          provedPendingViews,
+        ),
       );
     }
 

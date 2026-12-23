@@ -98,9 +98,7 @@ final class DecisionGraph {
     final graph = _valueOf(
       verified.buildGraph(
         verified.ValueSeq(entryList.map(_verifiedEntry)),
-        onUnresolved == null
-            ? verified.UnresolvedMode.failOnUnresolved
-            : verified.UnresolvedMode.keepUnresolved,
+        mode: onUnresolved == null ? .failOnUnresolved : .keepUnresolved,
       ),
     );
     // Slugs are unique in a graph that was built, so a slug names one entry.
@@ -182,12 +180,14 @@ final class DecisionGraph {
   /// Resolved edges authored by [reference], optionally restricted by [kind].
   List<DecisionEdge> outgoingFrom(String reference, {DecisionEdgeKind? kind}) =>
       _edgesOf(
-        _valueOf(verified.outgoingFrom(_graph, reference, _option(kind))),
+        _valueOf(verified.outgoingFrom(_graph, reference, kind: _option(kind))),
       );
 
   /// Resolved edges targeting [reference], optionally restricted by [kind].
   List<DecisionEdge> incomingTo(String reference, {DecisionEdgeKind? kind}) =>
-      _edgesOf(_valueOf(verified.incomingTo(_graph, reference, _option(kind))));
+      _edgesOf(
+        _valueOf(verified.incomingTo(_graph, reference, kind: _option(kind))),
+      );
 
   /// The [pendingEdges] authored by [reference], optionally restricted by
   /// [kind]: cross-register edges and, in a graph built by
@@ -196,7 +196,7 @@ final class DecisionGraph {
     String reference, {
     DecisionEdgeKind? kind,
   }) => _pendingEdgesOf(
-    _valueOf(verified.pendingFrom(_graph, reference, _option(kind))),
+    _valueOf(verified.pendingFrom(_graph, reference, kind: _option(kind))),
   );
 
   /// Entries that entirely replace [reference].
@@ -250,12 +250,12 @@ final class DecisionGraph {
 }
 
 verified.Entry _verifiedEntry(DecisionEntry entry) => verified.Entry(
-  entry.slug,
-  entry.file,
-  _option(entry.legacyId),
-  _verifiedStatus(entry.status),
-  verified.ValueSeq(entry.obsoletes.map(_verifiedReference)),
-  verified.ValueSeq(entry.updates.map(_verifiedReference)),
+  slug: entry.slug,
+  file: entry.file,
+  legacyId: _option(entry.legacyId),
+  status: _verifiedStatus(entry.status),
+  obsoletes: verified.ValueSeq(entry.obsoletes.map(_verifiedReference)),
+  updates: verified.ValueSeq(entry.updates.map(_verifiedReference)),
 );
 
 verified.Status _verifiedStatus(String status) => switch (status) {
@@ -278,20 +278,7 @@ verified.Option<T> _option<T>(T? value) =>
 /// The value of [result], or its error thrown as a [DecisionGraphException].
 T _valueOf<T>(verified.Result<T> result) => switch (result) {
   verified.Ok(:final value) => value,
-  verified.Err(:final error) => throw DecisionGraphException(switch (error) {
-    verified.DuplicateSlug(:final slug, :final first, :final second) =>
-      'duplicate slug "$slug" in "${first.file}" and "${second.file}"',
-    verified.DuplicateReference(
-      :final reference,
-      :final first,
-      :final second,
-    ) =>
-      'duplicate reference "$reference" in '
-          '"${first.file}" and "${second.file}"',
-    verified.UnresolvedReference(:final source, :final reference) =>
-      '"$source" points at unknown local entry "$reference"',
-    verified.UnknownReference(:final reference) =>
-      'unknown entry reference "$reference"',
-    verified.UnsupportedStatus(:final status) => 'unsupported status "$status"',
-  }),
+  verified.Err(:final error) => throw DecisionGraphException(
+    verified.messageOf(error),
+  ),
 };
