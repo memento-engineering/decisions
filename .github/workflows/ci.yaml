@@ -26,7 +26,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          # The Dart of the Flutter that .fvmrc pins: move the two together.
+          sdk: 3.12.2
       - run: dart pub get
       - run: dart analyze
       - run: dart format --output=none --set-exit-if-changed .
@@ -37,9 +38,9 @@ jobs:
   # sha256s live in .github/actions/gc-sandbox-tools, shared with release.yaml's
   # gc_pack_published job, so bumping one is one version/sha pair there.
   gc_pack:
-    # Pinned, unlike the dart job: the apt package names and the linux_amd64
-    # release binaries the action installs are what this job was checked
-    # against, so an ubuntu-latest roll should be a deliberate edit here.
+    # The runner is pinned, unlike the dart job's: the apt package names and the
+    # linux_amd64 release binaries the action installs are what this job was
+    # checked against, so an ubuntu-latest roll should be a deliberate edit here.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
