@@ -468,6 +468,8 @@ ${forms[index]}''');
             'question or change the exit code.',
         draftTitleCommonWords.join(', '),
         'takes the place of a roster register of the same name',
+        'While it does not exist yet it has no entries, which is no failure, '
+            'and a roster register of its name is compared like any other.',
         'After any matches, it prints the written path',
       ]) {
         expect(recording, contains(clause));

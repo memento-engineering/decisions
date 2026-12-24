@@ -52,8 +52,10 @@ refuses, asks or changes its exit code because of them.**
 3. **The comparison covers every register a search from the same place reads**, because an entry in
    another register can govern the same surface. Force is read from the status line, so a grep of
    the register gives the same answer.
-4. **The register being written stands for its own name.** A roster's copy of it may be staler than
-   the one in a worktree, so the copy is neither compared nor treated as a conflict.
+4. **The register being written, once it exists, stands for its own name.** A roster's copy of it
+   may be staler than the one in a worktree, so the copy is neither compared nor treated as a
+   conflict. While the register being written does not exist yet, the copy is all there is to read
+   under that name, so it is compared.
 5. **A surface match is the same text or a shared existing file**, decided by the one shared
    matcher. Overlap between two globs that share no file is not claimed, because nothing on disk
    shows it.

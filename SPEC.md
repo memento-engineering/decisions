@@ -457,11 +457,11 @@ verb does the mechanics. It refuses, exiting `1` and writing nothing, on:
 
 Once the draft has passed every check, and before the file is written, `decisions new` prints the
 entries in force that already cover it. It reads the registers `decisions search` reads from the
-same place, or those given with `--roster`, and the register being written, which takes the place of
-a roster register of the same name. When the register being written does not exist yet it has no
-entries, which is no failure. Force is read from the status line. An entry matches by surface when
-either holds for a drafted surface, each surface being read with its register in front (one that
-begins with `*/` names every register):
+same place, or those given with `--roster`, and the register being written. Once that register
+exists, it takes the place of a roster register of the same name. While it does not exist yet it has
+no entries, which is no failure, and a roster register of its name is compared like any other. Force
+is read from the status line. An entry matches by surface when either holds for a drafted surface,
+each surface being read with its register in front (one that begins with `*/` names every register):
 
 - one of its surfaces is the same text;
 - one of its surfaces governs a path the drafted surface stands for. A plain path stands for itself,
