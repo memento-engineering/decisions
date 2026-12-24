@@ -136,17 +136,57 @@ ${title == null ? '' : '# $title\n\n'}$body
       expect(bySurface(['roster:CLAUDE.md']), isEmpty);
     });
 
-    test('the same roster: text in another register is another surface', () {
-      entry('mine', surfaces: ['unrelated.txt']);
-      entry('theirs', repo: 'bravo', surfaces: ['roster:CLAUDE.md']);
-
-      expect(
-        bySurface(
-          ['roster:CLAUDE.md'],
-          registers: [register('alpha'), register('bravo')],
-        ),
-        isEmpty,
+    group('roster-wide', () {
+      List<String> inBoth(List<String> surfaces) => bySurface(
+        surfaces,
+        registers: [register('alpha'), register('bravo')],
       );
+
+      setUp(() => entry('mine'));
+
+      test('a plain path is governed from another register, by an entry in '
+          'force only', () {
+        entry('theirs', repo: 'bravo', surfaces: ['roster:AGENTS.md']);
+        entry(
+          'retired',
+          repo: 'bravo',
+          surfaces: ['roster:AGENTS.md'],
+          status: 'deprecated',
+        );
+
+        expect(inBoth(['AGENTS.md']), ['bravo#theirs']);
+      });
+
+      test('a drafted glob is governed through a file it matches', () {
+        touch('alpha', 'docs/x/y.md');
+        entry('theirs', repo: 'bravo', surfaces: ['roster:docs/**/*.md']);
+
+        expect(inBoth(['docs/**']), ['bravo#theirs']);
+      });
+
+      test('a drafted roster: surface matches the same text in another '
+          'register, and no plain surface', () {
+        // The files exist, so only the rule that a drafted roster: surface
+        // stands for no path keeps the plain entries out.
+        touch('alpha', 'AGENTS.md');
+        touch('bravo', 'AGENTS.md');
+        entry('plain', surfaces: ['AGENTS.md']);
+        entry('their-plain', repo: 'bravo', surfaces: ['AGENTS.md']);
+        entry('theirs', repo: 'bravo', surfaces: ['roster:AGENTS.md']);
+
+        expect(inBoth(['roster:AGENTS.md']), ['bravo#theirs']);
+      });
+
+      test('roster: and */ are the same text, whichever is drafted', () {
+        entry('marker', repo: 'bravo', surfaces: ['roster:AGENTS.md']);
+        expect(inBoth(['*/AGENTS.md']), ['bravo#marker']);
+
+        entry('wildcard', repo: 'bravo', surfaces: ['*/AGENTS.md']);
+        expect(inBoth(['roster:AGENTS.md']), [
+          'bravo#marker',
+          'bravo#wildcard',
+        ]);
+      });
     });
 
     test('the same glob when it matches only directories', () {

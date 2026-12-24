@@ -428,13 +428,22 @@ List<String> expectedForceCache({
   ...roster.unresolvableCached(cached),
 ]..sort();
 
+/// What a roster-wide surface begins with.
+const _rosterMarker = 'roster:';
+
 /// Whether [surface], as authored, is roster-wide: it names a path of the
 /// whole roster and may match nothing in a single checkout.
 ///
 /// This is the one test of an authored surface for the `roster:` marker.
 /// [isRosterWideSurfaceUnmatched] is the only other place that spells the
 /// marker, because it reads the text of a lint diagnostic and not a surface.
-bool isRosterWideSurface(String surface) => surface.startsWith('roster:');
+bool isRosterWideSurface(String surface) => surface.startsWith(_rosterMarker);
+
+/// [normalized] with a leading `roster:` read as `*/`, and any other surface
+/// unchanged.
+String _readRosterMarker(String normalized) => isRosterWideSurface(normalized)
+    ? '*/${normalized.substring(_rosterMarker.length)}'
+    : normalized;
 
 /// One authored surface, read in the namespace of the register that holds it.
 ///
@@ -443,7 +452,7 @@ bool isRosterWideSurface(String surface) => surface.startsWith('roster:');
 final class DecisionSurface {
   /// Creates the reading of [surface] as [originRegister] authors it.
   DecisionSurface({required String originRegister, required String surface})
-    : this._(originRegister, surface.replaceAll('\\', '/'));
+    : this._(originRegister, _readRosterMarker(surface.replaceAll('\\', '/')));
 
   DecisionSurface._(String originRegister, String normalized)
     : namesEveryRegister = normalized.startsWith('*/'),
@@ -453,11 +462,13 @@ final class DecisionSurface {
 
   /// The surface with the register it names in front, `/` separated.
   ///
-  /// A surface beginning with `*/` is already qualified as a wildcard. Every
-  /// other one, a `roster:` surface included, gets its origin register.
+  /// A surface beginning with `*/` is already qualified as a wildcard, and a
+  /// `roster:<path>` surface is read as `*/<path>`. Every other one gets its
+  /// origin register.
   final String qualified;
 
-  /// Whether the surface begins with `*/` and so names every register.
+  /// Whether the surface begins with `*/` or `roster:` and so names every
+  /// register.
   final bool namesEveryRegister;
 
   late final Glob _glob = Glob(qualified, context: p.posix);

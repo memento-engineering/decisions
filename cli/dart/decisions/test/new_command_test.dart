@@ -870,6 +870,41 @@ $_body''');
       );
     });
 
+    test('roster-wide: a drafted path lists the entry of another register '
+        'that governs it', () async {
+      File(p.join(repoRoot, 'AGENTS.md')).createSync();
+      entry(bravo, 'their-agents', surfaces: ['roster:AGENTS.md']);
+
+      expectWritten(
+        await record(resolved: [register, bravo], surface: 'AGENTS.md'),
+      );
+
+      expect(
+        output.toString(),
+        '$bySurface  bravo#their-agents — Unrelated\n${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    test('roster-wide: a drafted roster: surface lists the same surface and '
+        'no plain one', () async {
+      File(p.join(repoRoot, 'AGENTS.md')).createSync();
+      File(p.join(sandbox.path, 'bravo', 'AGENTS.md'))
+          .createSync(recursive: true);
+      entry(bravo, 'their-agents', surfaces: ['roster:AGENTS.md']);
+      entry(bravo, 'their-plain', surfaces: ['AGENTS.md']);
+
+      expectWritten(
+        await record(resolved: [register, bravo], surface: 'roster:AGENTS.md'),
+      );
+
+      expect(
+        output.toString(),
+        '$bySurface  bravo#their-agents — Unrelated\n${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
     test('--roster replaces the resolver, and the target outside it is '
         'compared as well', () async {
       final charlie = p.join(sandbox.path, 'charlie', 'docs', 'decisions');

@@ -129,6 +129,58 @@ void main() {
     },
   );
 
+  test('the surface filter finds the entries index finds, through roster: '
+      'surfaces too', () {
+    final sandbox = Directory.systemTemp.createTempSync('decision-search-');
+    addTearDown(() => sandbox.deleteSync(recursive: true));
+    final org = p.join(sandbox.path, 'org', 'docs', 'decisions');
+    final app = p.join(sandbox.path, 'app', 'docs', 'decisions');
+    for (final (register, slug, surface) in [
+      (org, 'roster-agents', 'roster:AGENTS.md'),
+      (org, 'roster-docs', 'roster:docs/**/*.md'),
+      (org, 'plain-agents', 'AGENTS.md'),
+      (app, 'app-library', 'lib/**'),
+    ]) {
+      Directory(register).createSync(recursive: true);
+      _writeEntry(
+        register,
+        date: '2026-03-04',
+        slug: slug,
+        surfaces: [surface],
+        body: '# Title\n\nThe rule.',
+      );
+    }
+    final registers = [org, app];
+    final index = DecisionIndex.fromRegisterPaths(registers);
+
+    for (final (path, expected) in [
+      ('app/AGENTS.md', ['org#roster-agents']),
+      ('org/AGENTS.md', ['org#plain-agents', 'org#roster-agents']),
+      ('app/docs/x/y.md', ['org#roster-docs']),
+      ('app/lib/a.dart', ['app#app-library']),
+    ]) {
+      final found = service.search(
+        query: 'rule',
+        registerPaths: registers,
+        filters: DecisionSearchFilters(surfaces: [path]),
+      );
+
+      expect(
+        found.hits.map((hit) => '${hit.register}#${hit.slug}'),
+        expected,
+        reason: 'search $path',
+      );
+      expect(
+        index
+            .governing(path)
+            .decisions
+            .map((decision) => '${decision.originRegister}#${decision.slug}'),
+        expected,
+        reason: 'index $path',
+      );
+    }
+  });
+
   test('snippets are one line and count both ellipses inside the cap', () {
     final sandbox = Directory.systemTemp.createTempSync('decision-search-');
     try {
