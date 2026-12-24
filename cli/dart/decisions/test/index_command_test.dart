@@ -134,6 +134,34 @@ void main() {
       }
     });
 
+    test('refuses an unread register though a register read holds a roster: '
+        'surface', () async {
+      final sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+      addTearDown(() => sandbox.deleteSync(recursive: true));
+      final org = p.join(sandbox.path, 'org', 'docs', 'decisions');
+      final app = p.join(sandbox.path, 'app', 'docs', 'decisions');
+      _write(org, 'roster-agents', surfaces: ['roster:AGENTS.md']);
+      _write(app, 'unrelated', surfaces: ['unrelated.txt']);
+
+      final result = await _runCli([
+        'index',
+        '--surface',
+        'other/AGENTS.md',
+        org,
+        app,
+      ]);
+
+      expect(result.code, 64);
+      expect(result.out, isEmpty);
+      expect(
+        result.err,
+        startsWith(
+          'unknown register other in --surface other/AGENTS.md; '
+          'indexed registers: app, org',
+        ),
+      );
+    });
+
     test('accepts a ./ or backslash spelling of a known register', () async {
       for (final surface in [
         './source_repo/README.md',
@@ -392,6 +420,50 @@ register:
     },
   );
 
+  group('index over roster: surfaces', () {
+    late Directory sandbox;
+    late String org;
+    late String app;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+      org = p.join(sandbox.path, 'org', 'docs', 'decisions');
+      app = p.join(sandbox.path, 'app', 'docs', 'decisions');
+      _write(app, 'unrelated', surfaces: ['unrelated.txt']);
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    Future<List<String>> governing(String path) async {
+      final decoded = await _runJson(['index', '--surface', path, org, app]);
+      final decisions = (decoded['decisions'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(decoded['diagnostics'], isEmpty);
+      return [
+        for (final decision in decisions)
+          '${decision['originRegister']}#${decision['slug']}',
+      ];
+    }
+
+    test('a path is governed in every register, the origin included', () async {
+      _write(org, 'roster-agents', surfaces: ['roster:AGENTS.md']);
+
+      expect(await governing('app/AGENTS.md'), ['org#roster-agents']);
+      expect(await governing('org/AGENTS.md'), ['org#roster-agents']);
+      expect(await governing('app/lib/a.dart'), isEmpty);
+    });
+
+    test('a glob is read likewise, and a plain surface governs only in its '
+        'origin', () async {
+      _write(org, 'roster-docs', surfaces: ['roster:docs/**/*.md']);
+      _write(org, 'plain-agents', surfaces: ['AGENTS.md']);
+
+      expect(await governing('app/docs/x/y.md'), ['org#roster-docs']);
+      expect(await governing('app/AGENTS.md'), isEmpty);
+      expect(await governing('org/AGENTS.md'), ['org#plain-agents']);
+    });
+  });
+
   group('index over a register with a dangling local edge', () {
     late Directory sandbox;
 
@@ -586,6 +658,7 @@ String _write(
   String? obsoletes,
   String? updates,
   String? legacyId,
+  List<String> surfaces = const ['lib/**'],
 }) {
   final file = File(p.join(register, '2026-01-01-$slug.md'))
     ..createSync(recursive: true)
@@ -597,7 +670,7 @@ decision-makers: [fixture]
 register:
   spec: $spec
   slug: $slug
-  surfaces: ["lib/**"]
+  surfaces: [${surfaces.map((surface) => '"$surface"').join(', ')}]
   obsoletes: [${obsoletes ?? ''}]
   updates: [${updates ?? ''}]
   obsoleted-by: null

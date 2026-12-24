@@ -477,7 +477,8 @@ same place, or those given with `--roster`, and the register being written. Once
 exists, it takes the place of a roster register of the same name. While it does not exist yet it has
 no entries, which is no failure, and a roster register of its name is compared like any other. Force
 is read from the status line. An entry matches by surface when either holds for a drafted surface,
-each surface being read with its register in front (one that begins with `*/` names every register):
+each surface being read with its register in front (one that begins with `*/` or `roster:` names
+every register, and both are read as `*/`):
 
 - one of its surfaces is the same text;
 - one of its surfaces governs a path the drafted surface stands for. A plain path stands for itself,
