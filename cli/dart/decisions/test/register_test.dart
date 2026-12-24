@@ -310,6 +310,7 @@ void main() {
             draft: DecisionDraft(
               slug: secondSlug,
               title: 'A second long rule',
+              binds: 'A later change breaks the rule.',
               surfaces: const ['README.md'],
               decisionMakers: const ['nico'],
               body: _limitBody,

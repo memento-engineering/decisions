@@ -437,10 +437,11 @@ ellipses. Parse diagnostics remain visible separately from hits, including on a 
 
 ## Recording
 
-`decisions new <slug>` is the tier-1 write path. The author supplies the judgement — a title, the
-body after the H1, at least one surface and at least one decision-maker, and any `consulted`,
-`informed`, `obsoletes`, `updates`, `bead` and `date` (today, local time, when omitted) — and the
-verb does the mechanics. It refuses, exiting `1` and writing nothing, on:
+`decisions new <slug>` is the tier-1 write path. The author supplies the judgement — a title, what a
+later change would get wrong without the entry, the body after the H1, at least one surface and at
+least one decision-maker, and any `consulted`, `informed`, `obsoletes`, `updates`, `bead` and `date`
+(today, local time, when omitted) — and the verb does the mechanics. It refuses, exiting `1` and
+writing nothing, on:
 
 1. a slug that is not lowercase kebab-case of at most the register's slug limit, 80 characters
    unless the register sets another;
@@ -454,6 +455,13 @@ verb does the mechanics. It refuses, exiting `1` and writing nothing, on:
 5. any lint diagnostic against the new file when a copy of the register plus the new entry is
    linted the way force mutations lint their candidates. Diagnostics on other files do not block
    the write.
+
+The answer to what a later change would get wrong without the entry is required, as
+`--binds <text>`. A missing answer, or one that is empty or only whitespace, is a usage error, as a
+missing title is, and nothing is written. The verb checks that an answer exists, never whether it is
+good. It is written as the first paragraph after the H1, `Without this entry: <text>`, with its
+whitespace collapsed to single spaces so that it is one line. It is body text: it adds no front
+matter key, no heading and no lint rule, and a hand-written entry without it stays valid.
 
 Once the draft has passed every check, and before the file is written, `decisions new` prints the
 entries in force that already cover it. It reads the registers `decisions search` reads from the

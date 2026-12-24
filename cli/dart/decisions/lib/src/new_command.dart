@@ -44,6 +44,13 @@ final class DecisionNewCommand extends Command<int> {
     argParser
       ..addOption('title', valueHelp: 'text', help: 'The H1. Required.')
       ..addOption(
+        'binds',
+        valueHelp: 'text',
+        help:
+            'What a later change would get wrong without this entry. '
+            'Required.',
+      )
+      ..addOption(
         'body',
         valueHelp: 'path',
         help:
@@ -118,6 +125,17 @@ final class DecisionNewCommand extends Command<int> {
   String get description =>
       'Record a decision: check identity and body, lint, write.\n'
       '\n'
+      'Do not record: build plans; instructions from a person to build '
+      'something;\n'
+      'configuration within rules that already exist; ticket or work-item '
+      'contents;\n'
+      'routine naming or placement inside the change at hand; instructions '
+      'for\n'
+      'operating, installing or configuring a tool; descriptions of what code '
+      'does\n'
+      'today; procedures that code, tests or help text will enforce.\n'
+      '"decisions guide decide" has the test for what to record.\n'
+      '\n'
       'Exits 0 when written, printing on stdout the entries in force that '
       'cover the same surfaces or have a similar title, then the path, the '
       '<repo>#<slug> handle and one "next:" line per --obsoletes or --updates '
@@ -129,7 +147,7 @@ final class DecisionNewCommand extends Command<int> {
   @override
   String get invocation => super.invocation.replaceFirst(
     '[arguments]',
-    '<slug> --title <text> --body <path> --surface <glob> '
+    '<slug> --title <text> --binds <text> --body <path> --surface <glob> '
         '--decision-maker <name> [options]',
   );
 
@@ -146,6 +164,13 @@ final class DecisionNewCommand extends Command<int> {
     final title = results.option('title');
     if (title == null || title.trim().isEmpty) {
       usageException('--title is required.');
+    }
+    final binds = results.option('binds');
+    if (binds == null || binds.trim().isEmpty) {
+      usageException(
+        '--binds is required: say what a later change would get wrong without '
+        'this entry.',
+      );
     }
     final bodySource = results.option('body');
     if (bodySource == null || bodySource.isEmpty) {
@@ -187,6 +212,7 @@ final class DecisionNewCommand extends Command<int> {
         draft: DecisionDraft(
           slug: results.rest.single,
           title: title,
+          binds: binds,
           surfaces: surfaces,
           decisionMakers: decisionMakers,
           consulted: results.multiOption('consulted'),

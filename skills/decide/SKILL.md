@@ -39,6 +39,10 @@ and 2 or 3 is yes. Do not record these, which are not decisions:
   a range an existing decision allows;
 - ticket or work-item contents;
 - routine naming or placement inside the change at hand;
+- instructions for operating, installing or configuring a tool. They belong in
+  the tool: its help, its output, its `doctor`, its manual;
+- descriptions of what code does today, such as which verbs call a class. One
+  stops being true at the next change, and binds nobody;
 - procedures that code, tests or help text will enforce. Prefer codifying one to
   writing prose about it: a decision holds the judgement, code the procedure.
 
@@ -104,8 +108,12 @@ pass `--bead <id>`. Otherwise omit `--bead`. Never install beads or guess an id.
 
 ```sh
 decisions new <slug> --title "<title>" --body body.md \
+  --binds "<what a later change would get wrong without this entry>" \
   --surface <path> --decision-maker <name> [--updates <slug>] [--bead <id>]
 ```
+
+Answer `--binds` honestly, as what a later change would get wrong without this
+entry: when no answer comes, do not record.
 
 Before the path, `decisions new` prints the entries in force that cover the same
 surfaces or share words with the title. Read each one. When one already covers

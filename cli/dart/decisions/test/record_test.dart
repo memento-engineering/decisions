@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:decisions/decisions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
 import 'support/committed_text.dart';
 
@@ -56,6 +57,7 @@ void main() {
   DecisionDraft draft({
     String slug = 'new-rule',
     String title = 'A new rule',
+    String binds = 'A later change breaks the rule.',
     List<String> surfaces = const ['lib/fixture.dart'],
     List<String> decisionMakers = const ['nico'],
     List<String> obsoletes = const [],
@@ -66,6 +68,7 @@ void main() {
   }) => DecisionDraft(
     slug: slug,
     title: title,
+    binds: binds,
     surfaces: surfaces,
     decisionMakers: decisionMakers,
     obsoletes: obsoletes,
@@ -122,11 +125,72 @@ void main() {
     expect(entry.cachedUpdatedBy, isEmpty);
     expect(entry.bead, 'dec-abc');
     expect(entry.legacyId, isNull);
-    expect(entry.body, startsWith('# A new rule\n\n## Context and Problem'));
+    expect(
+      entry.body,
+      startsWith(
+        '# A new rule\n\n'
+        'Without this entry: A later change breaks the rule.\n\n'
+        '## Context and Problem',
+      ),
+    );
     expect(File(result.path).readAsStringSync(), endsWith('The call.\n'));
     expect(
       linter.lint(registerPath: registerPath, repoRoot: repoRoot).isClean,
       isTrue,
+    );
+  });
+
+  test('the answer is the first paragraph after the H1, on one line', () {
+    final result = record(
+      draft(binds: ' \n A later change\n\n# adds\t\ta  watcher\r\nback. \t'),
+    );
+
+    final source = File(result.path).readAsStringSync();
+    expect(
+      source,
+      endsWith(
+        '---\n\n'
+        '# A new rule\n\n'
+        'Without this entry: A later change # adds a watcher back.\n\n'
+        '$_body',
+      ),
+    );
+    final frontMatter = loadYaml(source.split('---\n')[1]) as YamlMap;
+    expect(frontMatter.keys, [
+      'status',
+      'date',
+      'decision-makers',
+      'consulted',
+      'informed',
+      'register',
+    ]);
+    expect((frontMatter['register'] as YamlMap).keys, [
+      'spec',
+      'slug',
+      'surfaces',
+      'obsoletes',
+      'updates',
+      'obsoleted-by',
+      'updated-by',
+      'bead',
+      'legacy-id',
+    ]);
+    expect(
+      linter.lint(registerPath: registerPath, repoRoot: repoRoot).diagnostics,
+      isEmpty,
+    );
+  });
+
+  test('an entry written by hand without the answer lints clean', () {
+    _writeEntry(registerPath, slug: 'by-hand');
+
+    expect(
+      File(p.join(registerPath, '2026-01-01-by-hand.md')).readAsStringSync(),
+      isNot(contains('Without this entry:')),
+    );
+    expect(
+      linter.lint(registerPath: registerPath, repoRoot: repoRoot).diagnostics,
+      isEmpty,
     );
   });
 
@@ -194,6 +258,7 @@ void main() {
       DecisionDraft(
         slug: 'quoted',
         title: 'Quoted',
+        binds: 'A later change breaks the rule.',
         surfaces: const ['lib/*.dart'],
         decisionMakers: awkward,
         consulted: const ['a: b'],
@@ -403,6 +468,15 @@ void main() {
 
     test('an invalid date', () {
       expectRefused(draft(date: '2026-02-30'), 'invalid date');
+    });
+
+    test('an answer that is empty or only whitespace', () {
+      for (final binds in ['', '   ', ' \n\t\r\n ']) {
+        expectRefused(
+          draft(binds: binds),
+          'what a later change would get wrong without this entry is required',
+        );
+      }
     });
 
     test('a multi-line title', () {

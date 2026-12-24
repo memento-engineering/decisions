@@ -21,6 +21,7 @@ register:
   obsoleted-by: null
   updated-by:
     - a-registers-slug-limit-is-a-caller-setting-80-by-default
+    - decisions-new-asks-what-a-later-change-would-get-wrong-without-the-entry
     - decisions-new-shows-the-entries-that-already-cover-a-draft
   bead: "dec-dmq"
   legacy-id: null

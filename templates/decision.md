@@ -19,6 +19,9 @@ register:
 
 # {short title, declarative — state the decision, not the topic}
 
+<!-- Optional. One line, for the reviewer. Omit rather than invent. -->
+Without this entry: {what a later change would get wrong}
+
 ## Context and Problem Statement
 
 {Two to three sentences. What forced the decision, and what was constrained.}

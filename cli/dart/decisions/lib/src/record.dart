@@ -20,6 +20,7 @@ final class DecisionDraft {
   const DecisionDraft({
     required this.slug,
     required this.title,
+    required this.binds,
     required this.surfaces,
     required this.decisionMakers,
     required this.body,
@@ -37,6 +38,10 @@ final class DecisionDraft {
 
   /// The short declarative title, written as the entry's only H1.
   final String title;
+
+  /// What a later change would get wrong without the entry; never blank. It is
+  /// written on one line as the first paragraph after the H1.
+  final String binds;
 
   /// Paths or globs the decision governs; at least one.
   final List<String> surfaces;
@@ -241,6 +246,11 @@ final class DecisionRecordService implements DecisionRecorder {
     if (title.isEmpty || title.contains('\n')) {
       throw const DecisionRecordException('the title must be one line');
     }
+    if (draft.binds.trim().isEmpty) {
+      throw const DecisionRecordException(
+        'what a later change would get wrong without this entry is required',
+      );
+    }
     if (draft.surfaces.isEmpty) {
       throw const DecisionRecordException('at least one surface is required');
     }
@@ -311,7 +321,10 @@ final class DecisionRecordService implements DecisionRecorder {
   }
 
   /// Renders the entry file for [draft]: front matter with birth values, the
-  /// H1, then [body].
+  /// H1, the `Without this entry:` paragraph, then [body].
+  ///
+  /// The paragraph is [DecisionDraft.binds] trimmed, each run of whitespace
+  /// folded to one space, so it is always one line.
   ///
   /// Every free-text value, the slug included, is a double-quoted YAML
   /// scalar, so names and globs carrying `:`, `#` or quotes, and slugs such
@@ -344,6 +357,11 @@ final class DecisionRecordService implements DecisionRecorder {
       ..writeln('---')
       ..writeln()
       ..writeln('# ${draft.title.trim()}')
+      ..writeln()
+      ..writeln(
+        'Without this entry: '
+        '${draft.binds.trim().replaceAll(RegExp(r'\s+'), ' ')}',
+      )
       ..writeln()
       ..writeln(body);
     return buffer.toString();
