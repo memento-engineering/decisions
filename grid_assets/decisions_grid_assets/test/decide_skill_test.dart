@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:decisions/decisions.dart';
+import 'package:decisions_grid_assets/decisions_grid_assets.dart'
+    show GridAssetsPack;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -23,9 +25,11 @@ String get _description =>
 
 String get _body => _parts.group(2)!;
 
+String _fold(String text) => text.replaceAll(RegExp(r'\s+'), ' ');
+
 /// [_body] with every run of whitespace folded to one space, so a cue does
 /// not depend on where the prose wraps.
-String get _prose => _body.replaceAll(RegExp(r'\s+'), ' ');
+String get _prose => _fold(_body);
 
 /// The one fenced `sh` block that shows the `decisions new` call.
 String get _writeCall => RegExp(
@@ -38,13 +42,48 @@ final Set<String> _newFlags = {
   for (final name in DecisionNewCommand().argParser.options.keys) '--$name',
 };
 
+/// What each of the three trigger passages says warrants an entry.
+const _warranted = [
+  'explicitly ruled on something',
+  'asked for it to be recorded',
+  'lasting rule',
+  'later agents must comply with or be graded against',
+  'would be wrong to change without a ruling',
+];
+
+/// What each of the three trigger passages says an entry is not for.
+const _exclusions = [
+  'build plans',
+  'instructions from a person to build something',
+  'configuration within rules that already exist',
+  'ticket or work-item contents',
+  'routine naming or placement inside the change at hand',
+];
+
+/// The paragraph right under the guide's title.
+String get _firstParagraph => _fold(_body.split('\n\n')[1]);
+
+/// The section that says when an entry is warranted.
+String get _warrantedSection => _fold(
+  _body
+      .split('\n## ')
+      .singleWhere((part) => part.startsWith('When an entry is warranted\n')),
+);
+
+void _expectTrigger(String passage) {
+  for (final cue in [..._warranted, ..._exclusions]) {
+    expect(passage, contains(cue), reason: cue);
+  }
+  expect(passage, isNot(contains('placement, naming, seam')));
+}
+
 void main() {
   test('the description leads with when to use it, and when not', () {
     expect(
       _description,
       startsWith(
-        'Use right after a placement, naming, seam, policy or human ruling '
-        'has been decided, by an agent or a human,',
+        'Use when a person has explicitly ruled on something or asked for it '
+        'to be recorded,',
       ),
     );
     expect(_description, contains('decisions new'));
@@ -57,9 +96,39 @@ void main() {
     );
   });
 
+  test('trigger: the description names both cases and every exclusion', () {
+    _expectTrigger(_description);
+    expect(_description.length, lessThanOrEqualTo(1024));
+  });
+
+  test('trigger: the packaged description is the canonical one', () {
+    expect(GridAssetsPack.skillDecide.description, _description);
+  });
+
+  test('trigger: the first paragraph names both cases and every exclusion', () {
+    _expectTrigger(_firstParagraph);
+    expect(_firstParagraph, startsWith('Record a decision promptly once'));
+    expect(_body, isNot(contains('the moment it is made')));
+  });
+
+  test('trigger: the warranted section tells a ruling from an instruction', () {
+    _expectTrigger(_warrantedSection);
+    for (final cue in [
+      'A ruling settles a question that later work is held to.',
+      'An instruction to build says what to make now, and is not a ruling '
+          'merely because a person gave it.',
+      'record that rule alone, not the instruction',
+      'When a person explicitly asks for something to be recorded, the first '
+          'case applies and the exclusions do not override it.',
+      "An agent may record one without a person's ruling.",
+    ]) {
+      expect(_warrantedSection, contains(cue), reason: cue);
+    }
+  });
+
   test('the body is judgement only, short enough to read whole', () {
     final lines = _body.split('\n').where((line) => line.trim().isNotEmpty);
-    expect(lines.length, lessThanOrEqualTo(80));
+    expect(lines.length, lessThanOrEqualTo(100));
     // The mechanics `decisions new` owns are no longer transcribed as shell.
     for (final mechanic in [
       'rg -n',
