@@ -38,7 +38,7 @@ grid:
 
     - id: decide
       kind: skill
-      description: "Use right after a placement, naming, seam, policy or human ruling has been decided, by an agent or a human, to record it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for changing an existing decision's force; that is the ratify skill."
+      description: "Use when a person has explicitly ruled on something or asked for it to be recorded, or when a decision sets a lasting rule that later agents must comply with or be graded against, which would be wrong to change without a ruling. Records it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for build plans, instructions from a person to build something, configuration within rules that already exist, ticket or work-item contents, or routine naming or placement inside the change at hand, unless a person explicitly asks for a record. Not for changing an existing decision's force; that is the ratify skill."
       audience: agent
       visibility: public
       selector: decision-register

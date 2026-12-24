@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:decisions/decisions.dart';
+import 'package:decisions_grid_assets/decisions_grid_assets.dart'
+    show GridAssetsPack;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -97,6 +99,10 @@ void main() {
   test('trigger: the description names both cases and every exclusion', () {
     _expectTrigger(_description);
     expect(_description.length, lessThanOrEqualTo(1024));
+  });
+
+  test('trigger: the packaged description is the canonical one', () {
+    expect(GridAssetsPack.skillDecide.description, _description);
   });
 
   test('trigger: the first paragraph names both cases and every exclusion', () {

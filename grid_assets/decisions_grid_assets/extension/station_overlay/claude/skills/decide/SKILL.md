@@ -1,21 +1,47 @@
 ---
 name: decide
-description: Use right after a placement, naming, seam, policy or human ruling has been decided, by an agent or a human, to record it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for changing an existing decision's force; that is the ratify skill.
+description: Use when a person has explicitly ruled on something or asked for it to be recorded, or when a decision sets a lasting rule that later agents must comply with or be graded against, which would be wrong to change without a ruling. Records it in the decision register - choose the narrowest governed surfaces, honest authorship and the right edge, then write the entry with decisions new. Not for build plans, instructions from a person to build something, configuration within rules that already exist, ticket or work-item contents, or routine naming or placement inside the change at hand, unless a person explicitly asks for a record. Not for changing an existing decision's force; that is the ratify skill.
 ---
 
 # Record a decision
 
-Record a decision the moment it is made: an autonomous call, a human ruling or
-a joint one. Recording does not reopen the choice. `decisions new` owns the
-mechanics (slug shape and collisions, birth values, the body floor, first-write
-lint); this guide is the judgement it cannot check. Run every command here
-from the repository root: the path listing is relative to the working
-directory, and `decisions new` writes to `docs/decisions` under it.
+Record a decision promptly once one of two cases holds: a person has explicitly
+ruled on something or asked for it to be recorded, or the decision is a lasting
+rule that later agents must comply with or be graded against, which would be
+wrong to change without a ruling. Do not record build plans, instructions from a
+person to build something, configuration within rules that already exist, ticket
+or work-item contents, or routine naming or placement inside the change at hand,
+unless a person explicitly asks for a record.
+
+Recording does not reopen the choice. `decisions new` owns the mechanics (slug
+shape and collisions, birth values, the body floor, first-write lint); this
+guide is the judgement it cannot check. Run every command here from the
+repository root: the path listing is relative to the working directory, and
+`decisions new` writes to `docs/decisions` under it.
 
 ## When an entry is warranted
 
-Record a placement, naming, seam, policy or human ruling that later work must
-comply with; a choice that binds nothing beyond the change in hand needs none.
+Record an entry in either of these cases:
+
+- A person has explicitly ruled on something or asked for it to be recorded.
+- A decision sets a lasting rule that later agents must comply with or be
+  graded against, and that would be wrong to change without a ruling. An agent
+  may record one without a person's ruling.
+
+Do not record:
+
+- build plans;
+- instructions from a person to build something;
+- configuration within rules that already exist;
+- ticket or work-item contents;
+- routine naming or placement inside the change at hand.
+
+A ruling settles a question that later work is held to. An instruction to build
+says what to make now, and is not a ruling merely because a person gave it. When
+an instruction also states a lasting rule, record that rule alone, not the
+instruction. When a person explicitly asks for something to be recorded, the
+first case applies and the exclusions do not override it.
+
 Run `decisions search <terms>` first, and when the register already holds the
 decision, cite it as `repo#slug` instead of recording it twice.
 
