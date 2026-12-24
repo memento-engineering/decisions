@@ -122,6 +122,12 @@ decisions new <slug> --title "<title>" --body body.md \
   --surface <path> --decision-maker <name> [--updates <slug>] [--bead <id>]
 ```
 
+Before the path, `decisions new` prints the entries in force that cover the same
+surfaces or share words with the title. Read each one. When one already covers
+the decision, reconsider yours by question 1 of the gate. The entry you wrote
+already binds, so do not delete it: when the gate says stop, report both handles
+for a docket to rule on.
+
 `--body -` reads stdin; `decisions new --help` has the rest. A refusal writes
 nothing: fix what it names, never weaken surfaces or authored facts to silence
 it. On success, run every printed `next:` line exactly as printed. Never

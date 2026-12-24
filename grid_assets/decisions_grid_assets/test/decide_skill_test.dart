@@ -128,7 +128,7 @@ void main() {
 
   test('the body is judgement only, short enough to read whole', () {
     final lines = _body.split('\n').where((line) => line.trim().isNotEmpty);
-    expect(lines.length, lessThanOrEqualTo(100));
+    expect(lines.length, lessThanOrEqualTo(105));
     // The mechanics `decisions new` owns are no longer transcribed as shell.
     for (final mechanic in [
       'rg -n',
@@ -208,6 +208,22 @@ void main() {
     expect(_prose, contains('Never hand-write `status`'));
     expect(_prose, contains('run no other force verb unless'));
     expect(_prose, contains('decisions lint docs/decisions --repo-root .'));
+  });
+
+  test('reads the entries decisions new shows and reconsiders', () {
+    var from = 0;
+    for (final cue in [
+      'prints the entries in force',
+      'Read each one.',
+      'reconsider yours',
+      'already binds, so do not delete it',
+      'report both handles for a docket to rule on',
+      'run every printed `next:` line exactly as printed',
+    ]) {
+      final at = _prose.indexOf(cue, from);
+      expect(at, isNonNegative, reason: cue);
+      from = at + cue.length;
+    }
   });
 
   test('the closing lint is read by touched entry', () {
