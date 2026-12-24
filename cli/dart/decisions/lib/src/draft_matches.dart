@@ -261,8 +261,10 @@ Iterable<String> _concretePaths(
 }
 
 /// The files [pattern] matches under [checkout], listed as lint lists them.
-/// A malformed glob and a checkout that cannot be listed give none.
+/// A malformed glob and a checkout that cannot be listed give none, and so does
+/// an absolute pattern, which is what `*//a` leaves once `*/` is removed.
 List<String> _filesMatching(String pattern, String checkout) {
+  if (p.isAbsolute(pattern)) return const [];
   try {
     return [
       for (final entity in Glob(
@@ -273,6 +275,11 @@ List<String> _filesMatching(String pattern, String checkout) {
   } on FormatException {
     return const [];
   } on FileSystemException {
+    return const [];
+  } on StateError {
+    // package:glob matches a pattern with an empty alternative, such as
+    // `{,lib/**}`, but throws this when it lists one. Lint lists a `*/` glob
+    // whole, so it accepts `*/{,lib/**}` and does not find this out.
     return const [];
   }
 }

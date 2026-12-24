@@ -97,6 +97,15 @@ ${title == null ? '' : '# $title\n\n'}$body
       );
     });
 
+    for (final glob in ['lib/?.dart', 'lib/[ab].dart', 'lib/{a,b}.dart']) {
+      test('$glob is a glob though it holds no star', () {
+        touch('alpha', 'lib/a.dart');
+        entry('one-file', surfaces: ['lib/a.dart']);
+
+        expect(bySurface([glob]), ['alpha#one-file']);
+      });
+    }
+
     test('a symbolic link a glob matches counts as a file', () {
       touch('alpha', 'target.txt');
       Directory(p.join(checkout('alpha'), 'links')).createSync();
@@ -175,6 +184,28 @@ ${title == null ? '' : '# $title\n\n'}$body
         ),
         ['bravo#theirs'],
       );
+    });
+
+    test('a drafted */ glob whose rest cannot be listed is compared by '
+        'text', () {
+      touch('alpha', 'lib/a.dart');
+      entry('by-path', surfaces: ['lib/a.dart']);
+
+      // Lint lists each whole and accepts it. Without `*/`, the first cannot
+      // be listed, and the second is an absolute path to the file above.
+      final absolute = '${checkout('alpha')}/lib/a.dart';
+      touch('alpha', 'nested$absolute');
+      for (final (slug, glob) in [
+        ('empty-alternative', '*/{,lib/**}'),
+        ('absolute-rest', '*/$absolute'),
+      ]) {
+        entry(slug, surfaces: [glob]);
+        expect(
+          DecisionLintService.surfaceMatches(glob, checkout('alpha')),
+          isTrue,
+        );
+        expect(bySurface([glob]), ['alpha#$slug']);
+      }
     });
 
     test('a drafted glob without */ is expanded in the target alone', () {

@@ -867,6 +867,26 @@ $_body''');
       );
     });
 
+    test('a cause that holds a line break is still one line', () async {
+      entry(register, 'mine');
+      final broken = File(p.join(register, '2026-01-01-mine.md'));
+      broken.writeAsStringSync(
+        broken.readAsStringSync().replaceFirst(
+          '  spec: 1\n',
+          '  spec: 1\n  "odd\\n  key": 1\n',
+        ),
+      );
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(output.toString(), today());
+      expect(
+        error.toString(),
+        'warning: 1 existing entry that does not parse was not compared: '
+        '${broken.path}: [entry.schema] unknown register keys: odd key\n',
+      );
+    });
+
     test('a slug over the limit is reported with the limit, and compared '
         'under a limit that allows it', () async {
       final slug = 'a' * 81;
