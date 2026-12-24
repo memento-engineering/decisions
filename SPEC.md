@@ -142,6 +142,14 @@ put it in.
 | `surfaces` | **authored** | the author, then only `decisions resurface` after a move |
 | `status`, `obsoleted-by`, `updated-by` | **cached** | the tooling, from the graph |
 
+By default, a surface is a path or glob from the root of the repository that holds the register.
+The **roster** is the list of repositories whose registers are read together: the ones whose
+registers `--roster` names, or otherwise a station's own list at tier 2. A surface written
+`roster:<path>` names that path in every repository on the roster, and the path is a glob relative
+to each repository's root: `roster:AGENTS.md` names the `AGENTS.md` at the root of each one. One
+checkout cannot match such a surface, so on an entry in force `decisions lint` reports it as
+unmatched, and `decisions lint --gate` exempts it.
+
 **The body is immutable while the entry is in force; the force block is a mechanically-maintained
 cache.** An entry out of force is cut to a stub: see [Pruning](#pruning). Deriving force purely from
 the graph would be cleaner, but a grepper opening a 2026 entry would read `status: accepted` with no
