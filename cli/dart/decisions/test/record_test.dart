@@ -130,6 +130,53 @@ void main() {
     );
   });
 
+  test('onAccepted runs once, before anything is written', () {
+    final calls = <(String, String, bool)>[];
+    final recorder = DecisionRecordService(
+      clock: () => DateTime(2026, 10, 24),
+      onAccepted: ({required draft, required originRegister}) => calls.add((
+        draft.slug,
+        originRegister,
+        Directory(registerPath).existsSync(),
+      )),
+    );
+
+    final result = record(draft(), recorder: recorder);
+
+    expect(calls, [('new-rule', 'alpha', false)]);
+    expect(File(result.path).existsSync(), isTrue);
+  });
+
+  test('onAccepted does not run for a refused draft', () {
+    var calls = 0;
+    final recorder = DecisionRecordService(
+      clock: () => DateTime(2026, 10, 24),
+      onAccepted: ({required draft, required originRegister}) => calls++,
+    );
+
+    expectRefused(
+      draft(surfaces: const ['lib/missing/**']),
+      '[surface.unmatched]',
+      recorder: recorder,
+    );
+    expectRefused(draft(slug: 'Bad'), 'invalid slug', recorder: recorder);
+    expect(calls, 0);
+  });
+
+  test('onAccepted has run when the write then fails', () {
+    var calls = 0;
+    File(p.join(repoRoot, 'docs')).writeAsStringSync('in the way\n');
+    final recorder = DecisionRecordService(
+      onAccepted: ({required draft, required originRegister}) => calls++,
+    );
+
+    expect(
+      () => record(draft(), recorder: recorder),
+      throwsA(isA<DecisionRecordException>()),
+    );
+    expect(calls, 1);
+  });
+
   test('an explicit date wins over the clock', () {
     final result = record(draft(date: '2025-01-31'));
 

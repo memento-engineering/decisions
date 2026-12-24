@@ -4,9 +4,11 @@ import 'dart:typed_data';
 
 import 'package:args/command_runner.dart';
 
+import 'draft_matches.dart';
 import 'index_command.dart';
 import 'lint.dart';
 import 'record.dart';
+import 'register_read.dart';
 import 'register_union.dart';
 import 'slug_limit_option.dart';
 
@@ -14,7 +16,8 @@ import 'slug_limit_option.dart';
 typedef DecisionInputReader = String Function();
 
 /// `decisions new <slug>`: writes one entry with birth values after the
-/// mechanical checks [DecisionRecorder] owns.
+/// mechanical checks [DecisionRecorder] owns, having printed the entries in
+/// force that already cover it.
 ///
 /// Exit codes: 0 written, with the result on stdout; 1 refused, with nothing
 /// written and the reason on stderr; a missing required flag or slug is a
@@ -23,7 +26,8 @@ final class DecisionNewCommand extends Command<int> {
   /// Creates the command. Without a [_recorder], each run builds a
   /// [DecisionRecordService] over [_linter] and the resolved roster, applying
   /// [_slugLimits] unless `--max-slug-length` names a limit for the run. An
-  /// injected [_recorder] keeps the limits it was built with.
+  /// injected [_recorder] keeps the limits it was built with, and
+  /// prints no matching entries.
   DecisionNewCommand({
     this._recorder,
     this._linter,
@@ -92,8 +96,9 @@ final class DecisionNewCommand extends Command<int> {
         'roster',
         valueHelp: 'register-path',
         help:
-            'Sibling register for <repo>#<slug> edges; repeatable. Defaults '
-            'to the composed register resolver.',
+            'Sibling register for <repo>#<slug> edges and for the entries '
+            'compared; repeatable. Defaults to the composed register '
+            'resolver.',
       );
     addMaxSlugLengthOption(argParser);
   }
@@ -113,9 +118,11 @@ final class DecisionNewCommand extends Command<int> {
   String get description =>
       'Record a decision: check identity and body, lint, write.\n'
       '\n'
-      'Exits 0 when written, printing on stdout the path, the <repo>#<slug> '
-      'handle and one "next:" line per --obsoletes or --updates edge: the '
-      'force verb still to run so the target caches this entry. Exits 1 when '
+      'Exits 0 when written, printing on stdout the entries in force that '
+      'cover the same surfaces or have a similar title, then the path, the '
+      '<repo>#<slug> handle and one "next:" line per --obsoletes or --updates '
+      'edge: the force verb still to run so the target caches this entry. The '
+      'matching entries never refuse the new one. Exits 1 when '
       'refused, having written nothing, with the reason on stderr; a '
       'malformed invocation is a usage error.';
 
@@ -164,17 +171,19 @@ final class DecisionNewCommand extends Command<int> {
       return 1;
     }
 
+    final registerPath = results.option('register')!;
+    final repoRoot = results.option('repo-root')!;
     final recorder =
         _recorder ??
-        DecisionRecordService(
-          linter: _linter,
-          roster: _resolveRoster(slugLimits),
+        _recordService(
+          registerPath: registerPath,
+          repoRoot: repoRoot,
           slugLimits: slugLimits,
         );
     try {
       final result = recorder.record(
-        registerPath: results.option('register')!,
-        repoRoot: results.option('repo-root')!,
+        registerPath: registerPath,
+        repoRoot: repoRoot,
         draft: DecisionDraft(
           slug: results.rest.single,
           title: title,
@@ -207,13 +216,66 @@ final class DecisionNewCommand extends Command<int> {
     }
   }
 
-  DecisionRoster _resolveRoster(DecisionSlugLimits slugLimits) {
+  /// The service for this run: it resolves edges through, and compares the
+  /// draft with, the registers `--roster` names or else the composed resolver.
+  DecisionRecordService _recordService({
+    required String registerPath,
+    required String repoRoot,
+    required DecisionSlugLimits slugLimits,
+  }) {
     final explicit = argResults!.multiOption('roster');
-    return DecisionRegisterRoster.fromRegisterPaths(
-      explicit.isNotEmpty ? explicit : _registerPaths(),
+    final rosterPaths = (explicit.isNotEmpty ? explicit : _registerPaths())
+        .toList(growable: false);
+    return DecisionRecordService(
+      linter: _linter,
+      roster: DecisionRegisterRoster.fromRegisterPaths(
+        rosterPaths,
+        slugLimits: slugLimits,
+      ),
       slugLimits: slugLimits,
+      onAccepted: ({required draft, required originRegister}) {
+        final matches = readOr(
+          (reason) => _error.writeln(
+            'warning: cannot read the existing entries to compare with this '
+            'one: ${_oneLine(reason)}',
+          ),
+          () => matchDraft(
+            draft: draft,
+            originRegister: originRegister,
+            repoRoot: repoRoot,
+            registerPaths: comparedRegisterPaths(
+              rosterPaths: rosterPaths,
+              rosterIsExplicit: explicit.isNotEmpty,
+              registerPath: registerPath,
+              originRegister: originRegister,
+            ),
+            slugLimits: slugLimits,
+          ),
+        );
+        if (matches == null) return;
+        _warnUnparsed(matches.unparsed);
+        renderDraftMatches(matches).forEach(_output.writeln);
+      },
     );
   }
+
+  /// Writes one line for all the entries that were not compared because they
+  /// do not parse, giving the cause of the first in lint's own words.
+  void _warnUnparsed(List<DecisionLintDiagnostic> unparsed) {
+    if (unparsed.isEmpty) return;
+    final DecisionLintDiagnostic(:file, :ruleId, :message) = unparsed.first;
+    final cause = '$file: [$ruleId] ${_oneLine(message)}';
+    _error.writeln(
+      unparsed.length == 1
+          ? 'warning: 1 existing entry that does not parse was not compared: '
+                '$cause'
+          : 'warning: ${unparsed.length} existing entries that do not parse '
+                'were not compared; the first is $cause; decisions lint on '
+                'their register reports each',
+    );
+  }
+
+  static String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ');
 
   /// [command] with `--max-slug-length [limit]` added to its invocation,
   /// ahead of any `(run in register …)` note.
