@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:decisions/decisions.dart';
+import 'package:decisions/src/draft_matches.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -450,6 +451,56 @@ ${forms[index]}''');
         expect(docket, contains(clause));
       }
       expect(File(p.join(_repoRoot, path)).existsSync(), isTrue);
+    });
+  });
+
+  group('the draft matches', () {
+    test('SPEC.md states the rules, the common words and that they never '
+        'refuse', () {
+      final recording = _folded(
+        _section(
+          File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+          'Recording',
+        ),
+      );
+      for (final clause in [
+        'The matches inform the author: they never refuse the draft, ask a '
+            'question or change the exit code.',
+        draftTitleCommonWords.join(', '),
+        'takes the place of a roster register of the same name',
+        'After any matches, it prints the written path',
+      ]) {
+        expect(recording, contains(clause));
+      }
+    });
+
+    test('README.md tells the author to read them', () {
+      final record = _folded(
+        _section(
+          File(p.join(_repoRoot, 'README.md')).readAsStringSync(),
+          'Record a decision',
+        ),
+      );
+      expect(record, contains('Read them before you go on.'));
+      expect(record, contains('The matches never stop the write'));
+    });
+
+    test('the register holds the ruling and its backlink', () {
+      const slug = 'decisions-new-shows-the-entries-that-already-cover-a-draft';
+      const amended = 'decisions-new-owns-the-write-mechanics';
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), '2026-12-24-$slug.md');
+      expect(ruling.status, 'accepted');
+      expect(ruling.updates, [amended]);
+      expect(entries[amended]!.status, 'accepted');
+      expect(entries[amended]!.cachedUpdatedBy, contains(slug));
     });
   });
 
