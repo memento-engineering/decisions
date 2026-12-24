@@ -476,6 +476,22 @@ ${forms[index]}''');
       }
     });
 
+    test('SPEC.md names the surfaces that name every register', () {
+      final recording = _folded(
+        _section(
+          File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+          'Recording',
+        ),
+      );
+      expect(
+        recording,
+        contains(
+          '(one that begins with `*/` or `roster:` names every register, and '
+          'both are read as `*/`)',
+        ),
+      );
+    });
+
     test('README.md tells the author to read them', () {
       final record = _folded(
         _section(
