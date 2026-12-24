@@ -20,45 +20,48 @@ const _bundledGuides = <Guide>[
 const _decideBody = r'''
 # Record a decision
 
-Record a decision promptly once one of two cases holds: a person has explicitly
-ruled on something or asked for it to be recorded, or the decision is a lasting
-rule that later agents must comply with or be graded against, which would be
-wrong to change without a ruling. Do not record build plans, instructions from a
-person to build something, configuration within rules that already exist, ticket
-or work-item contents, or routine naming or placement inside the change at hand,
-unless a person explicitly asks for a record.
+Record a decision promptly once the gate below calls for it: a person has
+explicitly ruled on something or asked for it to be recorded, or the decision is
+a lasting rule that later agents must comply with or be graded against, which
+would be wrong to change without a ruling. Do not record build plans,
+instructions from a person to build something, configuration within rules that
+already exist, ticket or work-item contents, or routine naming or placement
+inside the change at hand, unless a person explicitly asks for a record.
 
-Recording does not reopen the choice. `decisions new` owns the mechanics (slug
-shape and collisions, birth values, the body floor, first-write lint); this
+Recording does not reopen the choice. `decisions new` owns the mechanics; this
 guide is the judgement it cannot check. Run every command here from the
-repository root: the path listing is relative to the working directory, and
-`decisions new` writes to `docs/decisions` under it.
+repository root.
 
 ## When an entry is warranted
 
-Record an entry in either of these cases:
+Run `decisions search <terms>` first. Cite a decision the register already holds
+as `repo#slug`; never record it twice. Otherwise answer in order before writing:
 
-- A person has explicitly ruled on something or asked for it to be recorded.
-- A decision sets a lasting rule that later agents must comply with or be
-  graded against, and that would be wrong to change without a ruling. An agent
-  may record one without a person's ruling.
+1. Does an existing entry already permit this? Unless a person explicitly asked
+   for the record, a yes means stop: it is configuration or work items. Cite
+   that entry where useful; write no new one.
+2. Is it a lasting rule that later agents must comply with or be graded against,
+   and that would be wrong to change without a ruling? An agent may record one
+   without a person's ruling.
+3. Has a person explicitly ruled on something or asked for it to be recorded?
 
-Do not record:
+Write an entry in two cases only: a person explicitly asked for one, or 1 is no
+and 2 or 3 is yes. Do not record these, which are not decisions:
 
-- build plans;
-- instructions from a person to build something;
-- configuration within rules that already exist;
+- build plans, such as the plan of an epic or a set of work items;
+- instructions from a person to build something, which are work, not rulings;
+- configuration within rules that already exist, such as choosing a value inside
+  a range an existing decision allows;
 - ticket or work-item contents;
-- routine naming or placement inside the change at hand.
+- routine naming or placement inside the change at hand;
+- procedures that code, tests or help text will enforce. Prefer codifying one to
+  writing prose about it: a decision holds the judgement, code the procedure.
 
 A ruling settles a question that later work is held to. An instruction to build
 says what to make now, and is not a ruling merely because a person gave it. When
 an instruction also states a lasting rule, record that rule alone, not the
 instruction. When a person explicitly asks for something to be recorded, the
 first case applies and the exclusions do not override it.
-
-Run `decisions search <terms>` first, and when the register already holds the
-decision, cite it as `repo#slug` instead of recording it twice.
 
 ## Surfaces: the narrowest that govern
 
@@ -103,16 +106,14 @@ The title is declarative: it states the decision, not the topic. The body has
 (`* Good, because ...`, `* Bad, because ...`). Add `## Considered Options` only
 when options were genuinely weighed, and `### Confirmation` only for a concrete
 check: omit a section rather than invent content for it. Cite related decisions
-as `repo#slug`. When the register has a `STYLE.md`, follow it:
-`decisions guide decide` prints it below this guide. It governs the body, never
-the front matter.
+as `repo#slug`. When the register has a `STYLE.md`, follow it for the body,
+never the front matter; `decisions guide decide` prints it below this guide.
 
 ## Decision bead, only where beads resolves
 
-When `command -v bd && bd where --json` succeeds, mint before citing:
-`bd create "<title>" --type decision --silent`, confirm it with
-`bd show <id> --json`, and pass `--bead <id>`. Otherwise omit `--bead`; the slug alone is a
-conformant identity. Never install beads or guess an id.
+When `command -v bd && bd where --json` succeeds, mint and confirm, then cite:
+`bd create "<title>" --type decision --silent`, then `bd show <id> --json`, and
+pass `--bead <id>`. Otherwise omit `--bead`. Never install beads or guess an id.
 
 ## Write, then finish the edges
 
@@ -123,14 +124,12 @@ decisions new <slug> --title "<title>" --body body.md \
 
 `--body -` reads stdin; `decisions new --help` has the rest. A refusal writes
 nothing: fix what it names, never weaken surfaces or authored facts to silence
-it. On success, run every printed `next:` line exactly as printed; it writes the
-cached back-edge for the edge you authored. Never hand-write `status`,
-`obsoleted-by` or `updated-by`, and run no other force verb unless the
-decision-maker ruled that force change (that is `ratify`). Once every `next:`
-line has run, finish with `decisions lint docs/decisions --repo-root . --json`.
-It lints the whole register; read it by touched entry, as the force verbs do
-(decisions#force-mutations-scope-cleanliness-to-touched-entries). You pass when
-no diagnostic's `file` is the new entry or the target of an edge it authored;
+it. On success, run every printed `next:` line exactly as printed. Never
+hand-write `status`, `obsoleted-by` or `updated-by`, and run no other force verb
+unless the decision-maker ruled that force change (that is `ratify`). Once every
+`next:` line has run, run `decisions lint docs/decisions --repo-root . --json`.
+You pass when no diagnostic's `file` is the new entry or the target of an edge
+it authored (decisions#force-mutations-scope-cleanliness-to-touched-entries);
 fix any that is, as you fix a refusal. Any other diagnostic is not yours, and a
 non-zero exit caused only by those is expected: never edit an unrelated entry,
 or change a surface or an authored fact, to silence one. Report their count by
@@ -144,7 +143,7 @@ Install it (`brew install memento-engineering/tap/decisions`, or a pinned
 release download from github.com/memento-engineering/decisions/releases), or
 write the entry by hand from that repository's `templates/decision.md` and
 `SPEC.md`: `docs/decisions/YYYY-MM-DD-<slug>.md`, `status: accepted`, cached
-fields at birth values (`obsoleted-by: null`, `updated-by: []`), never `proposed`.
+fields born empty (`obsoleted-by: null`, `updated-by: []`), never `proposed`.
 ''';
 
 const _ratifyBody = r'''
