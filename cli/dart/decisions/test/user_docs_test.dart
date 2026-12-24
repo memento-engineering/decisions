@@ -581,6 +581,28 @@ ${forms[index]}''');
     });
   });
 
+  test('the register holds the ruling on the required answer and its '
+      'backlink', () {
+    const slug =
+        'decisions-new-asks-what-a-later-change-would-get-wrong-without-the-'
+        'entry';
+    const amended = 'decisions-new-owns-the-write-mechanics';
+    final entries = {
+      for (final entry in readRegister(p.join(_repoRoot, 'docs', 'decisions')))
+        entry.slug: entry,
+    };
+
+    final ruling = entries[slug]!;
+    expect(p.basename(ruling.file), '2026-12-24-$slug.md');
+    expect(ruling.status, 'accepted');
+    expect(ruling.decisionMakers, ['Nico Spencer']);
+    expect(ruling.updates, [amended]);
+    final paragraphs = ruling.body.trim().split('\n\n');
+    expect(paragraphs.first, startsWith('# '));
+    expect(paragraphs[1], startsWith('Without this entry: '));
+    expect(entries[amended]!.cachedUpdatedBy, contains(slug));
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema = jsonDecode(
       File(p.join(_repoRoot, 'schema', 'decision.schema.json'))
