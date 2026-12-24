@@ -60,6 +60,21 @@ const _exclusions = [
   'routine naming or placement inside the change at hand',
 ];
 
+/// The whole ruled description. A change to it is a change to when agents
+/// record, so it has to be made here as well.
+const _ruledDescription =
+    'Use when a person has explicitly ruled on something or asked for it to '
+    'be recorded, or when a decision sets a lasting rule that later agents '
+    'must comply with or be graded against, which would be wrong to change '
+    'without a ruling. Records it in the decision register - choose the '
+    'narrowest governed surfaces, honest authorship and the right edge, then '
+    'write the entry with decisions new. Not for build plans, instructions '
+    'from a person to build something, configuration within rules that '
+    'already exist, ticket or work-item contents, or routine naming or '
+    'placement inside the change at hand, unless a person explicitly asks for '
+    "a record. Not for changing an existing decision's force; that is the "
+    'ratify skill.';
+
 /// The paragraph right under the guide's title.
 String get _firstParagraph => _fold(_body.split('\n\n')[1]);
 
@@ -101,6 +116,10 @@ void main() {
     expect(_description.length, lessThanOrEqualTo(1024));
   });
 
+  test('the description is the ruled text, word for word', () {
+    expect(_description, _ruledDescription);
+  });
+
   test('trigger: the packaged description is the canonical one', () {
     expect(GridAssetsPack.skillDecide.description, _description);
   });
@@ -128,7 +147,7 @@ void main() {
 
   test('the body is judgement only, short enough to read whole', () {
     final lines = _body.split('\n').where((line) => line.trim().isNotEmpty);
-    expect(lines.length, lessThanOrEqualTo(105));
+    expect(lines.length, lessThanOrEqualTo(112));
     // The mechanics `decisions new` owns are no longer transcribed as shell.
     for (final mechanic in [
       'rg -n',
@@ -172,6 +191,37 @@ void main() {
       from = at + cue.length;
     }
     expect(_prose, isNot(contains('binds nothing beyond the change in hand')));
+  });
+
+  test('the list names tool instructions and descriptions of code', () {
+    var from = _warrantedSection.indexOf(
+      'Do not record these, which are not decisions:',
+    );
+    expect(from, isNonNegative);
+    for (final item in [
+      '- instructions for operating, installing or configuring a tool. They '
+          'belong in the tool: its help, its output, its `doctor`, its manual;',
+      '- descriptions of what code does today, such as which verbs call a '
+          'class. One stops being true at the next change, and binds nobody;',
+      '- procedures that code, tests or help text will enforce. Prefer '
+          'codifying one to writing prose about it: a decision holds the '
+          'judgement, code the procedure.',
+    ]) {
+      final at = _warrantedSection.indexOf(item, from);
+      expect(at, isNonNegative, reason: item);
+      from = at + item.length;
+    }
+  });
+
+  test('the write call answers --binds, honestly or not at all', () {
+    expect(_writeCall, contains('--binds'));
+    expect(
+      _prose,
+      contains(
+        'Answer `--binds` honestly, as what a later change would get wrong '
+        'without this entry: when no answer comes, do not record.',
+      ),
+    );
   });
 
   test('prose lines stay within 80 columns', () {

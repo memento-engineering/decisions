@@ -417,6 +417,41 @@ void main() {
     expect(text.split('\n').length, lessThan(40));
   });
 
+  test('the help and the decide guide name the same kinds not to '
+      'record', () async {
+    String folded(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final printed = StringBuffer();
+    await DecisionsCommandRunner(output: printed).run(['new', '--help']);
+    final kinds =
+        RegExp(
+              r'Do not record: (.+?)\. "decisions guide decide" has the test for what '
+              r'to record\.',
+            )
+            .firstMatch(folded(printed.toString()))![1]!
+            .split(';')
+            .map(folded)
+            .toList();
+
+    const lead = 'Do not record these, which are not decisions:\n\n';
+    final guide = bundledGuides
+        .singleWhere((guide) => guide.name == 'decide')
+        .body;
+    final start = guide.indexOf(lead);
+    expect(start, isNonNegative);
+    final list = guide.substring(start + lead.length).split('\n\n').first;
+    final items = list
+        .split(RegExp('^- ', multiLine: true))
+        .skip(1)
+        .map(folded)
+        .toList();
+
+    expect(kinds, isNotEmpty);
+    expect(items, hasLength(kinds.length));
+    for (final (index, kind) in kinds.indexed) {
+      expect(items[index], matches('^${RegExp.escape(kind)}[,;.]'));
+    }
+  });
+
   test('the standalone runner writes a clean entry end to end', () async {
     final repoRoot = p.join(sandbox.path, 'alpha');
     File(p.join(repoRoot, 'lib', 'fixture.dart'))
