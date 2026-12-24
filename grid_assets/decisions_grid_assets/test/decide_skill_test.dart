@@ -141,6 +141,47 @@ void main() {
     }
   });
 
+  test('gates an entry behind three questions, answered in order', () {
+    final section = _warrantedSection;
+    var from = 0;
+    for (final cue in [
+      'Run `decisions search <terms>` first.',
+      'already holds as `repo#slug`; never record it twice.',
+      'Otherwise answer in order before writing:',
+      '1. Does an existing entry already permit this? Unless a person '
+          'explicitly asked for the record, a yes means stop: it is '
+          'configuration or work items.',
+      'Cite that entry where useful; write no new one.',
+      '2. Is it a lasting rule that later agents must comply with or be graded '
+          'against, and that would be wrong to change without a ruling?',
+      '3. Has a person explicitly ruled on something or asked for it to be '
+          'recorded?',
+      'Write an entry in two cases only: a person explicitly asked for one, or '
+          '1 is no and 2 or 3 is yes.',
+      'Do not record these, which are not decisions:',
+      'build plans, such as the plan of an epic or a set of work items;',
+      'instructions from a person to build something, which are work, not '
+          'rulings;',
+      'configuration within rules that already exist, such as choosing a value '
+          'inside a range an existing decision allows;',
+      'procedures that code, tests or help text will enforce. Prefer '
+          'codifying one to writing prose about it',
+    ]) {
+      final at = section.indexOf(cue, from);
+      expect(at, isNonNegative, reason: cue);
+      from = at + cue.length;
+    }
+    expect(_prose, isNot(contains('binds nothing beyond the change in hand')));
+  });
+
+  test('prose lines stay within 80 columns', () {
+    for (final line in _body.split('\n')) {
+      // A table row and the evidence command cannot wrap.
+      if (line.startsWith('|') || line.startsWith('`{ git diff')) continue;
+      expect(line.length, lessThanOrEqualTo(80), reason: line);
+    }
+  });
+
   test('defers the write to decisions new, then its next: lines', () {
     expect(_prose, contains('`decisions new` owns the mechanics'));
     expect(_prose, contains('Run every command here from the repository root'));
