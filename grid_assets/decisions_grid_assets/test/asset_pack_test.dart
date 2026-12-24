@@ -442,6 +442,126 @@ void main() {
     expect(rubric, contains('structural contradiction'));
   });
 
+  test('decision-alignment holds a cited entry to every clause the plan '
+      'bears on', () {
+    final rubric = File(
+      p.join(_generatedRubrics.path, 'decision-alignment.md'),
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+
+    // The rule.
+    expect(
+      rubric,
+      contains(
+        'For each entry the spec cites, read the whole entry and not only '
+        'the clause the spec quotes.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'when the plan departs from it, narrows it, or makes a statement in '
+        'it untrue.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'it quotes the clause and says in one sentence why it does or does '
+        'not bind the plan.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'a clause the plan merely complies with or does not touch is not '
+        'owed a quote.',
+      ),
+    );
+
+    // The bands.
+    String band(String letter, String end) {
+      final start = rubric.indexOf('- **$letter** —');
+      return rubric.substring(start, rubric.indexOf(end, start));
+    }
+
+    expect(
+      band('A', '- **B** —'),
+      contains('acknowledges every other bearing clause of each cited entry'),
+    );
+    final b = band('B', '- **C** —');
+    expect(b, contains('leaves a bearing clause unacknowledged'));
+    expect(b, contains('receives B at best'));
+    final d = band('D', '- **F** —');
+    expect(
+      d,
+      contains(
+        'returns a decision that plainly governs a surface this spec '
+        'touches, and the spec does not cite it.',
+      ),
+    );
+    expect(
+      d,
+      contains(
+        'misses a bearing clause that does bind the plan, and honouring that '
+        'clause would change the design.',
+      ),
+    );
+    expect(
+      band('F', '## Calibration'),
+      contains('would invert or undo a load-bearing clause'),
+    );
+
+    // The worked example.
+    expect(
+      rubric,
+      contains(
+        'does not say why the second does not bind the new verb: grade **B**.',
+      ),
+    );
+  });
+
+  test('decision-alignment opens every cited entry and pins the edges of the '
+      'clause rule', () {
+    final rubric = File(
+      p.join(_generatedRubrics.path, 'decision-alignment.md'),
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+
+    String section(String start, String end) {
+      final from = rubric.indexOf(start);
+      return rubric.substring(from, rubric.indexOf(end, from));
+    }
+
+    final rule = section('## Reading each cited entry whole', '## Bands');
+    for (final sentence in [
+      'take the `originPath` of its record from `<station> decisions index '
+          '--json`, run without `--surface`.',
+      'Report a cited entry that cannot be opened, and never grade the lane '
+          'clean with it unread.',
+      'A clause scoped to something else still bears when the plan does, on '
+          'a neighbouring surface, what the clause forbids or denies.',
+      'Where the plan makes a statement untrue, that sentence says so.',
+      'Quote every unacknowledged clause in the rationale and name the part '
+          'of the plan that bears on it.',
+    ]) {
+      expect(rule, contains(sentence));
+    }
+    expect(
+      section('- **B** —', '- **C** —'),
+      contains(
+        'B covers only the silence: a missed clause that binds and would '
+        'change the design is a D, and a plan that would undo a load-bearing '
+        'clause is still an F.',
+      ),
+    );
+    expect(
+      rubric.substring(rubric.indexOf('## Calibration')),
+      contains(
+        'a register given to either verb is never skipped. A spec adds a '
+        'third verb that skips a missing register.',
+      ),
+    );
+  });
+
   test(
     'sibling-register contradiction fixture is F with offending slug',
     () async {
