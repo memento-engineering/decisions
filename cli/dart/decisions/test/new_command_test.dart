@@ -40,6 +40,8 @@ final class FakeDecisionRecorder implements DecisionRecorder {
   }
 }
 
+const _binds = 'A later change breaks the rule.';
+
 const _body = '''
 ## Context and Problem Statement
 
@@ -90,6 +92,8 @@ void main() {
         'a-rule',
         '--title',
         'A rule',
+        '--binds',
+        _binds,
         '--body',
         '-',
         '--surface',
@@ -129,6 +133,7 @@ void main() {
     final draft = recorder.drafts.single;
     expect(draft.slug, 'a-rule');
     expect(draft.title, 'A rule');
+    expect(draft.binds, _binds);
     expect(draft.body, _body);
     expect(draft.surfaces, ['lib/**', 'README.md']);
     expect(draft.decisionMakers, ['nico', 'agent']);
@@ -157,6 +162,8 @@ void main() {
       'a-rule',
       '--title',
       'A rule',
+      '--binds',
+      _binds,
       '--body',
       bodyFile.path,
       '--surface',
@@ -182,6 +189,8 @@ void main() {
       'a-rule',
       '--title',
       'A rule',
+      '--binds',
+      _binds,
       '--body',
       '-',
       '--surface',
@@ -202,6 +211,8 @@ void main() {
       'a-rule',
       '--title',
       'A rule',
+      '--binds',
+      _binds,
       '--body',
       p.join(sandbox.path, 'missing.md'),
       '--surface',
@@ -223,6 +234,8 @@ void main() {
         'a-rule',
         '--title',
         'A rule',
+        '--binds',
+        _binds,
         '--body',
         '-',
         '--surface',
@@ -250,6 +263,8 @@ void main() {
       'lib/**',
       '--decision-maker',
       'nico',
+      '--binds',
+      _binds,
     ];
     final cases = <String, List<String>>{
       'slug': complete.sublist(1),
@@ -257,6 +272,7 @@ void main() {
       'body': [...complete]..removeRange(3, 5),
       'surface': [...complete]..removeRange(5, 7),
       'decision-maker': [...complete]..removeRange(7, 9),
+      'binds': [...complete]..removeRange(9, 11),
     };
     for (final MapEntry(key: missing, value: args) in cases.entries) {
       test(missing, () async {
@@ -271,6 +287,102 @@ void main() {
     }
   });
 
+  group('without an answer is a usage error', () {
+    for (final MapEntry(key: name, value: answer) in {
+      'missing': const <String>[],
+      'empty': const ['--binds', ''],
+      'whitespace only': const ['--binds', ' \n\t '],
+    }.entries) {
+      test(name, () async {
+        final repoRoot = p.join(sandbox.path, 'alpha');
+        File(p.join(repoRoot, 'README.md'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('# fixture\n');
+        final bodyFile = File(p.join(sandbox.path, 'body.md'))
+          ..writeAsStringSync(_body);
+        final register = p.join(repoRoot, 'docs', 'decisions');
+
+        final code =
+            await DecisionsCommandRunner(
+              output: output,
+              error: error,
+              registerPaths: () => [register],
+            ).run([
+              'new',
+              'a-rule',
+              '--title',
+              'A rule',
+              ...answer,
+              '--body',
+              bodyFile.path,
+              '--surface',
+              'README.md',
+              '--decision-maker',
+              'nico',
+              '--register',
+              register,
+              '--repo-root',
+              repoRoot,
+            ]);
+
+        expect(code, DecisionsCommandRunner.usageExitCode);
+        expect(error.toString(), contains('--binds is required'));
+        expect(output.toString(), isEmpty);
+        expect(Directory(register).existsSync(), isFalse);
+      });
+    }
+  });
+
+  test('the standalone runner writes the answer and the entry lints '
+      'clean', () async {
+    final repoRoot = p.join(sandbox.path, 'alpha');
+    File(p.join(repoRoot, 'README.md'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('# fixture\n');
+    final bodyFile = File(p.join(sandbox.path, 'body.md'))
+      ..writeAsStringSync(_body);
+    final register = p.join(repoRoot, 'docs', 'decisions');
+    DecisionsCommandRunner runner() => DecisionsCommandRunner(
+      output: output,
+      error: error,
+      registerPaths: () => [register],
+    );
+
+    final code = await runner().run([
+      'new',
+      'a-rule',
+      '--title',
+      'A rule',
+      '--binds',
+      'A later change\n  breaks the rule.',
+      '--body',
+      bodyFile.path,
+      '--surface',
+      'README.md',
+      '--decision-maker',
+      'nico',
+      '--date',
+      '2026-10-24',
+      '--register',
+      register,
+      '--repo-root',
+      repoRoot,
+    ]);
+
+    expect(error.toString(), isEmpty);
+    expect(code, 0);
+    expect(
+      parseEntry(p.join(register, '2026-10-24-a-rule.md')).body,
+      startsWith(
+        '# A rule\n\n'
+        'Without this entry: A later change breaks the rule.\n\n'
+        '## Context and Problem Statement\n',
+      ),
+    );
+    expect(await runner().run(['lint', register, '--repo-root', repoRoot]), 0);
+    expect(error.toString(), isEmpty);
+  });
+
   test('--help is bounded and names the required inputs', () async {
     final help = StringBuffer();
     final code = await DecisionsCommandRunner(output: help)
@@ -279,7 +391,13 @@ void main() {
     expect(code, 0);
     final text = help.toString();
     expect(text, contains('Usage: decisions new <slug>'));
-    for (final flag in ['--title', '--body', '--surface', '--decision-maker']) {
+    for (final flag in [
+      '--title',
+      '--binds',
+      '--body',
+      '--surface',
+      '--decision-maker',
+    ]) {
       expect(text, contains(flag));
     }
     // The contract: exit codes, streams, refusal semantics, next steps.
@@ -318,6 +436,8 @@ void main() {
           'a-rule',
           '--title',
           'A rule',
+          '--binds',
+          _binds,
           '--body',
           bodyFile.path,
           '--surface',
@@ -354,6 +474,8 @@ void main() {
           'a-rule',
           '--title',
           'A rule',
+          '--binds',
+          _binds,
           '--body',
           bodyFile.path,
           '--surface',
@@ -393,6 +515,8 @@ void main() {
           slug,
           '--title',
           'The $slug',
+          '--binds',
+          _binds,
           '--body',
           bodyFile.path,
           '--surface',
@@ -478,6 +602,8 @@ void main() {
           slug.isEmpty ? longSlug : slug,
           '--title',
           'A long rule',
+          '--binds',
+          _binds,
           '--body',
           bodyPath,
           '--surface',
@@ -620,6 +746,8 @@ $_body''');
           'new-rule',
           '--title',
           title,
+          '--binds',
+          _binds,
           '--body',
           bodyPath,
           '--surface',
@@ -957,6 +1085,7 @@ $_body''');
       expect(DecisionNewCommand().argParser.options.keys.toSet(), {
         'help',
         'title',
+        'binds',
         'body',
         'surface',
         'decision-maker',

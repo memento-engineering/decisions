@@ -339,6 +339,7 @@ void main() {
           draft: DecisionDraft(
             slug: 'a-rule',
             title: 'A rule',
+            binds: 'A later change breaks the rule.',
             surfaces: const ['README.md'],
             decisionMakers: const ['fixture'],
             body:

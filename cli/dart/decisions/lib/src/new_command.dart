@@ -44,6 +44,13 @@ final class DecisionNewCommand extends Command<int> {
     argParser
       ..addOption('title', valueHelp: 'text', help: 'The H1. Required.')
       ..addOption(
+        'binds',
+        valueHelp: 'text',
+        help:
+            'What a later change would get wrong without this entry. '
+            'Required.',
+      )
+      ..addOption(
         'body',
         valueHelp: 'path',
         help:
@@ -129,7 +136,7 @@ final class DecisionNewCommand extends Command<int> {
   @override
   String get invocation => super.invocation.replaceFirst(
     '[arguments]',
-    '<slug> --title <text> --body <path> --surface <glob> '
+    '<slug> --title <text> --binds <text> --body <path> --surface <glob> '
         '--decision-maker <name> [options]',
   );
 
@@ -146,6 +153,13 @@ final class DecisionNewCommand extends Command<int> {
     final title = results.option('title');
     if (title == null || title.trim().isEmpty) {
       usageException('--title is required.');
+    }
+    final binds = results.option('binds');
+    if (binds == null || binds.trim().isEmpty) {
+      usageException(
+        '--binds is required: say what a later change would get wrong without '
+        'this entry.',
+      );
     }
     final bodySource = results.option('body');
     if (bodySource == null || bodySource.isEmpty) {
@@ -187,6 +201,7 @@ final class DecisionNewCommand extends Command<int> {
         draft: DecisionDraft(
           slug: results.rest.single,
           title: title,
+          binds: binds,
           surfaces: surfaces,
           decisionMakers: decisionMakers,
           consulted: results.multiOption('consulted'),

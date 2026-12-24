@@ -342,6 +342,7 @@ void main() {
         draft: DecisionDraft(
           slug: slug,
           title: 'The package seam owns routing',
+          binds: 'A later change breaks the rule.',
           surfaces: const ['lib/src/router.dart'],
           decisionMakers: const ['agent'],
           updates: updates,

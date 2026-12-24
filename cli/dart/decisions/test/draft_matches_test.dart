@@ -58,6 +58,7 @@ ${title == null ? '' : '# $title\n\n'}$body
     draft: DecisionDraft(
       slug: 'new-rule',
       title: title,
+      binds: 'A later change breaks the rule.',
       surfaces: surfaces,
       decisionMakers: const ['nico'],
       body: '',
