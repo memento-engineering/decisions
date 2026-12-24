@@ -673,7 +673,7 @@ final class DecisionResurfaceService {
     }
 
     final root = p.normalize(p.absolute(repoRoot));
-    if (!to.startsWith('roster:') &&
+    if (!isRosterWideSurface(to) &&
         !DecisionLintService.surfaceMatches(to, root)) {
       throw DecisionMutationException(
         'surface "$to" matched no filesystem entry under $repoRoot',

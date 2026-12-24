@@ -455,12 +455,43 @@ verb does the mechanics. It refuses, exiting `1` and writing nothing, on:
    linted the way force mutations lint their candidates. Diagnostics on other files do not block
    the write.
 
+Once the draft has passed every check, and before the file is written, `decisions new` prints the
+entries in force that already cover it. It reads the registers `decisions search` reads from the
+same place, or those given with `--roster`, and the register being written. Once that register
+exists, it takes the place of a roster register of the same name. While it does not exist yet it has
+no entries, which is no failure, and a roster register of its name is compared like any other. Force
+is read from the status line. An entry matches by surface when either holds for a drafted surface,
+each surface being read with its register in front (one that begins with `*/` names every register):
+
+- one of its surfaces is the same text;
+- one of its surfaces governs a path the drafted surface stands for. A plain path stands for itself,
+  and a glob for the files it matches in the checkout of each register it names. A `roster:` surface
+  stands for no path, and neither does a glob whose checkout is not at hand.
+
+Two globs that share no existing file are not reported. An entry matches by title when its title and
+slug share enough whole words with the drafted title. Words are lowercase and split on every
+character that is not a letter or digit; each counts once, and these common words do not count:
+
+a, an, and, are, as, at, be, by, for, from, in, into, is, it, its, no, not, of, on, or, that, the,
+their, this, to, when, with
+
+Enough is at least two of the drafted title's words and at least half of them. A title with one word
+left matches on that word, and one with none left matches nothing. The entry's body is not compared.
+
+The entries that match by surface come first, then those that match by title, each group under its
+own heading; an entry that matches both ways is listed once, by surface. Each takes one line, with
+its `<repo>#<slug>` and its title, in the reader's order and without a cap, and a group with no
+entries is not printed. The matches inform the author: they never refuse the draft, ask a question
+or change the exit code. A refused draft prints none. When the existing entries cannot be read, one
+line on standard error says so and the entry is still written. Entries that do not parse are left
+out, with one line on standard error that gives the cause of the first.
+
 It writes the birth values — `status: accepted`, `spec: 1`, `obsoleted-by: null`,
 `updated-by: []`, `legacy-id: null` — with every free-text value and the slug as a double-quoted
-scalar, creating the register directory when absent. It prints the written path, the
-`<repo>#<slug>` handle, and one `next:` line per authored edge naming the force verb that writes
-the target's cache, with any non-default `--register` and `--repo-root` and any slug limit given
-on the command line; a target in another register is named with the register to run in and the
+scalar, creating the register directory when absent. After any matches, it prints the written path,
+the `<repo>#<slug>` handle, and one `next:` line per authored edge naming the force verb that writes
+the target's cache, with any non-default `--register` and `--repo-root` and any slug limit given on
+the command line; a target in another register is named with the register to run in and the
 qualified successor. `new` never rewrites another entry: publishing a successor and changing its
 predecessor stay separate acts.
 

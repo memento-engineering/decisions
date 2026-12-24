@@ -190,11 +190,19 @@ decisions new agents-never-watch-files \
   --updates no-file-watching --body body.md      # or --body - to read stdin
 ```
 
-It prints the written path, the entry's `<repo>#<slug>` handle, and one `next:` line per authored
-edge naming the force verb that writes the target's cache — `decisions update no-file-watching
---by agents-never-watch-files` — because publishing a successor and changing its predecessor are
-separate acts. What to record, which surfaces it governs and who decided stay with you; the
-`decide` skill covers that judgement.
+Just before it writes, it prints the entries in force that already cover the draft: first those that
+govern the same surfaces, then those with a similar title, one `<repo>#<slug>` and title per line.
+It looks in every register `decisions search` reads, or in those you name with `--roster`, and in
+the one you are writing to. Read them before you go on. When one already covers your decision, do
+not delete the entry you just wrote: it already binds, so bring both to a docket. The matches never
+stop the write, ask a question or change the exit code; when the existing entries cannot be read,
+one line on stderr says so.
+
+After any matches, it prints the written path, the entry's `<repo>#<slug>` handle, and one `next:`
+line per authored edge naming the force verb that writes the target's cache — `decisions update
+no-file-watching --by agents-never-watch-files` — because publishing a successor and changing its
+predecessor are separate acts. What to record, which surfaces it governs and who decided stay with
+you; the `decide` skill covers that judgement.
 
 ## Re-point surfaces after a move
 

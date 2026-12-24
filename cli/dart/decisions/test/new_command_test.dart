@@ -290,6 +290,9 @@ void main() {
           'stderr',
       'usage error',
       '"next:" line',
+      'the entries in force that cover the same surfaces or have a similar '
+          'title, then the path',
+      'The matching entries never refuse the new one.',
     ]) {
       expect(prose, contains(clause));
     }
@@ -305,26 +308,29 @@ void main() {
       ..writeAsStringSync(_body);
     final register = p.join(repoRoot, 'docs', 'decisions');
 
-    final code = await DecisionsCommandRunner(output: output, error: error).run(
-      [
-        'new',
-        'a-rule',
-        '--title',
-        'A rule',
-        '--body',
-        bodyFile.path,
-        '--surface',
-        'lib/fixture.dart',
-        '--decision-maker',
-        'nico',
-        '--date',
-        '2026-10-24',
-        '--register',
-        register,
-        '--repo-root',
-        repoRoot,
-      ],
-    );
+    final code =
+        await DecisionsCommandRunner(
+          output: output,
+          error: error,
+          registerPaths: () => [register],
+        ).run([
+          'new',
+          'a-rule',
+          '--title',
+          'A rule',
+          '--body',
+          bodyFile.path,
+          '--surface',
+          'lib/fixture.dart',
+          '--decision-maker',
+          'nico',
+          '--date',
+          '2026-10-24',
+          '--register',
+          register,
+          '--repo-root',
+          repoRoot,
+        ]);
 
     expect(error.toString(), isEmpty);
     expect(code, 0);
@@ -338,8 +344,12 @@ void main() {
     );
 
     final again = StringBuffer();
-    final collision = await DecisionsCommandRunner(output: output, error: again)
-        .run([
+    final collision =
+        await DecisionsCommandRunner(
+          output: output,
+          error: again,
+          registerPaths: () => [register],
+        ).run([
           'new',
           'a-rule',
           '--title',
@@ -373,25 +383,30 @@ void main() {
       String slug,
       StringBuffer errors, [
       List<String> edges = const [],
-    ]) => DecisionsCommandRunner(output: output, error: errors).run([
-      'new',
-      slug,
-      '--title',
-      'The $slug',
-      '--body',
-      bodyFile.path,
-      '--surface',
-      'lib/fixture.dart',
-      '--decision-maker',
-      'nico',
-      '--date',
-      '2026-10-24',
-      '--register',
-      register,
-      '--repo-root',
-      repoRoot,
-      ...edges,
-    ]);
+    ]) =>
+        DecisionsCommandRunner(
+          output: output,
+          error: errors,
+          registerPaths: () => [register],
+        ).run([
+          'new',
+          slug,
+          '--title',
+          'The $slug',
+          '--body',
+          bodyFile.path,
+          '--surface',
+          'lib/fixture.dart',
+          '--decision-maker',
+          'nico',
+          '--date',
+          '2026-10-24',
+          '--register',
+          register,
+          '--repo-root',
+          repoRoot,
+          ...edges,
+        ]);
 
     expect(await record('b-rule', error), 0);
     // A's printed next: line is deliberately not run, leaving the
@@ -414,6 +429,7 @@ void main() {
     final lintCode = await DecisionsCommandRunner(
       output: lintOutput,
       error: StringBuffer(),
+      registerPaths: () => [register],
     ).run(['lint', register, '--repo-root', repoRoot, '--json']);
     expect(lintCode, 1);
     final result = jsonDecode(lintOutput.toString()) as Map<String, Object?>;
@@ -542,6 +558,419 @@ $_body''');
           '--max-slug-length 160\n',
         ),
       );
+    });
+  });
+
+  group('draft matches', () {
+    late String repoRoot;
+    late String register;
+    late String bravo;
+    late String bodyPath;
+
+    setUp(() {
+      repoRoot = p.join(sandbox.path, 'alpha');
+      register = p.join(repoRoot, 'docs', 'decisions');
+      bravo = p.join(sandbox.path, 'bravo', 'docs', 'decisions');
+      File(p.join(repoRoot, 'lib', 'src', 'router', 'a.dart'))
+          .createSync(recursive: true);
+      bodyPath = (File(
+        p.join(sandbox.path, 'body.md'),
+      )..writeAsStringSync(_body)).path;
+    });
+
+    void entry(
+      String directory,
+      String slug, {
+      String title = 'Unrelated',
+      List<String> surfaces = const ['*/lib/src/router/**'],
+      String date = '2026-01-01',
+    }) => File(p.join(directory, '$date-$slug.md'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('''
+---
+status: accepted
+date: $date
+decision-makers: ["nico"]
+register:
+  spec: 1
+  slug: "$slug"
+  surfaces:
+${surfaces.map((surface) => '    - "$surface"').join('\n')}
+---
+
+# $title
+
+$_body''');
+
+    /// Records `new-rule` on the router file, with [resolved] as the composed
+    /// resolver's registers.
+    Future<int> record({
+      List<String> resolved = const [],
+      List<String> roster = const [],
+      String title = 'Zebra crossing',
+      String surface = 'lib/src/router/a.dart',
+      List<String> extra = const [],
+    }) =>
+        DecisionsCommandRunner(
+          output: output,
+          error: error,
+          registerPaths: () => resolved,
+        ).run([
+          'new',
+          'new-rule',
+          '--title',
+          title,
+          '--body',
+          bodyPath,
+          '--surface',
+          surface,
+          '--decision-maker',
+          'nico',
+          '--date',
+          '2026-10-24',
+          '--register',
+          register,
+          '--repo-root',
+          repoRoot,
+          for (final path in roster) ...['--roster', path],
+          ...extra,
+        ]);
+
+    String written() => p.join(register, '2026-10-24-new-rule.md');
+    String today() => 'wrote ${written()}\nalpha#new-rule\n';
+    const bySurface = 'Entries in force that govern these surfaces:\n';
+
+    void expectWritten(int code) {
+      expect(code, 0);
+      expect(parseEntry(written()).slug, 'new-rule');
+    }
+
+    test('an entry whose glob covers the surface is printed before the '
+        'unchanged output', () async {
+      entry(register, 'router', surfaces: ['lib/src/router/**']);
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(
+        output.toString(),
+        '$bySurface  alpha#router — Unrelated\n${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    test('both groups, byte for byte, with the next: line last', () async {
+      entry(register, 'router', title: 'Zebra crossing');
+      entry(
+        register,
+        'zebra-stripes',
+        title: 'A crossing',
+        surfaces: ['README.md'],
+      );
+      entry(register, 'other', surfaces: ['README.md']);
+
+      expectWritten(
+        await record(resolved: [register], extra: ['--updates', 'router']),
+      );
+
+      expect(
+        output.toString(),
+        'Entries in force that govern these surfaces:\n'
+        '  alpha#router — Zebra crossing\n'
+        'Entries in force with a similar title:\n'
+        '  alpha#zebra-stripes — A crossing\n'
+        '${today()}'
+        'next: decisions update router --by new-rule --register $register '
+        '--repo-root $repoRoot\n',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    test('with no match the output is what it was', () async {
+      entry(register, 'other', surfaces: ['README.md']);
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(output.toString(), today());
+      expect(error.toString(), isEmpty);
+    });
+
+    test('a sibling register is compared, though --register names the '
+        'target', () async {
+      entry(register, 'other', surfaces: ['README.md']);
+      entry(bravo, 'their-router');
+
+      expectWritten(await record(resolved: [register, bravo]));
+
+      expect(
+        output.toString(),
+        '$bySurface  bravo#their-router — Unrelated\n${today()}',
+      );
+    });
+
+    test('--roster replaces the resolver, and the target outside it is '
+        'compared as well', () async {
+      final charlie = p.join(sandbox.path, 'charlie', 'docs', 'decisions');
+      entry(register, 'mine');
+      entry(bravo, 'resolved-only');
+      entry(charlie, 'named');
+
+      expectWritten(await record(resolved: [bravo], roster: [charlie]));
+
+      expect(
+        output.toString(),
+        '$bySurface'
+        '  alpha#mine — Unrelated\n'
+        '  charlie#named — Unrelated\n'
+        '${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    for (final explicit in [false, true]) {
+      final source = explicit ? '--roster' : 'the resolver';
+
+      test('a target that does not exist yet is no read failure, though '
+          '$source lists it', () async {
+        entry(bravo, 'their-router');
+        final paths = [register, bravo];
+
+        expectWritten(
+          await record(
+            resolved: explicit ? const [] : paths,
+            roster: explicit ? paths : const [],
+          ),
+        );
+
+        expect(
+          output.toString(),
+          '$bySurface  bravo#their-router — Unrelated\n${today()}',
+        );
+        expect(error.toString(), isEmpty);
+      });
+    }
+
+    group('a roster copy of the target register', () {
+      late String copy;
+
+      setUp(() {
+        copy = p.join(sandbox.path, 'main', 'alpha', 'docs', 'decisions');
+        entry(copy, 'stale');
+      });
+
+      test('gives way to a target that exists', () async {
+        entry(register, 'fresh');
+
+        expectWritten(await record(resolved: [copy]));
+
+        expect(
+          output.toString(),
+          '$bySurface  alpha#fresh — Unrelated\n${today()}',
+        );
+        expect(error.toString(), isEmpty);
+      });
+
+      test('is compared when the target does not exist yet', () async {
+        expectWritten(await record(resolved: [copy]));
+
+        expect(
+          output.toString(),
+          '$bySurface  alpha#stale — Unrelated\n${today()}',
+        );
+        expect(error.toString(), isEmpty);
+      });
+    });
+
+    group('existing entries that cannot be read cost the matches, not the '
+        'write', () {
+      Future<void> expectOneWarning(List<String> roster, String reason) async {
+        expectWritten(await record(roster: roster));
+
+        expect(output.toString(), today());
+        final lines = error.toString().split('\n');
+        expect(lines, hasLength(2));
+        expect(
+          lines.first,
+          startsWith(
+            'warning: cannot read the existing entries to compare with this '
+            'one: ',
+          ),
+        );
+        expect(lines.first, contains(reason));
+        expect(lines.last, isEmpty);
+      }
+
+      test('an absent sibling', () async {
+        entry(register, 'mine');
+
+        await expectOneWarning([bravo], '$bravo: no such register directory');
+      });
+
+      test('an absent copy of an absent target', () async {
+        final copy = p.join(sandbox.path, 'main', 'alpha', 'docs', 'decisions');
+
+        await expectOneWarning([copy], '$copy: no such register directory');
+      });
+
+      test('two siblings of one name', () async {
+        final other = p.join(sandbox.path, 'x', 'bravo', 'docs', 'decisions');
+        entry(bravo, 'one');
+        entry(other, 'two');
+
+        await expectOneWarning([
+          bravo,
+          other,
+        ], 'duplicate origin register "bravo"');
+      });
+
+      test('a register with a duplicate slug', () async {
+        entry(bravo, 'twice');
+        entry(bravo, 'twice', date: '2026-01-02');
+
+        await expectOneWarning([bravo], 'twice');
+      });
+    });
+
+    test(
+      'an absent register the resolver names is skipped in silence',
+      () async {
+        entry(register, 'mine');
+
+        expectWritten(await record(resolved: [register, bravo]));
+
+        expect(
+          output.toString(),
+          '$bySurface  alpha#mine — Unrelated\n${today()}',
+        );
+        expect(error.toString(), isEmpty);
+      },
+    );
+
+    test('entries that do not parse give one line, and the rest are '
+        'compared', () async {
+      entry(register, 'mine');
+      for (final name in ['2026-01-02-broken.md', '2026-01-03-broken-too.md']) {
+        File(p.join(register, name)).writeAsStringSync('no front matter\n');
+      }
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(
+        output.toString(),
+        '$bySurface  alpha#mine — Unrelated\n${today()}',
+      );
+      expect(
+        error.toString(),
+        'warning: 2 existing entries that do not parse were not compared; '
+        'the first is ${p.join(register, '2026-01-02-broken.md')}: '
+        '[entry.schema] no YAML front matter; decisions lint on their '
+        'register reports each\n',
+      );
+    });
+
+    test('a cause that holds a line break is still one line', () async {
+      entry(register, 'mine');
+      final broken = File(p.join(register, '2026-01-01-mine.md'));
+      broken.writeAsStringSync(
+        broken.readAsStringSync().replaceFirst(
+          '  spec: 1\n',
+          '  spec: 1\n  "odd\\n  key": 1\n',
+        ),
+      );
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(output.toString(), today());
+      expect(
+        error.toString(),
+        'warning: 1 existing entry that does not parse was not compared: '
+        '${broken.path}: [entry.schema] unknown register keys: odd key\n',
+      );
+    });
+
+    test('a slug over the limit is reported with the limit, and compared '
+        'under a limit that allows it', () async {
+      final slug = 'a' * 81;
+      entry(bravo, slug);
+
+      expectWritten(await record(resolved: [bravo]));
+      expect(output.toString(), today());
+      expect(
+        error.toString(),
+        'warning: 1 existing entry that does not parse was not compared: '
+        '${p.join(bravo, '2026-01-01-$slug.md')}: [entry.schema] invalid '
+        '`slug`: 81 characters, over the limit of 80; --max-slug-length <n> '
+        'reads a register with longer slugs\n',
+      );
+
+      File(written()).deleteSync();
+      output.clear();
+      error.clear();
+      expectWritten(
+        await record(resolved: [bravo], extra: ['--max-slug-length', '120']),
+      );
+      expect(
+        output.toString(),
+        '$bySurface  bravo#$slug — Unrelated\n${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    test('an existing malformed glob neither fails the run nor hides the '
+        "entry's other surfaces", () async {
+      entry(register, 'half', surfaces: ['lib/[', 'lib/src/router/a.dart']);
+
+      expectWritten(await record(resolved: [register]));
+
+      expect(
+        output.toString(),
+        '$bySurface  alpha#half — Unrelated\n${today()}',
+      );
+      expect(error.toString(), isEmpty);
+    });
+
+    test('a refused draft prints no match, though an entry has the same '
+        'surface', () async {
+      entry(register, 'missing', surfaces: ['lib/missing/**']);
+
+      expect(await record(resolved: [register], surface: 'lib/missing/**'), 1);
+
+      expect(output.toString(), isEmpty);
+      expect(
+        error.toString(),
+        'error: the new entry does not lint clean: [surface.unmatched] '
+        'surface "lib/missing/**" matched no filesystem entry\n',
+      );
+      expect(File(written()).existsSync(), isFalse);
+    });
+
+    test('a failed write comes after the matches', () async {
+      entry(bravo, 'their-router');
+      File(p.join(repoRoot, 'docs')).writeAsStringSync('in the way\n');
+
+      expect(await record(resolved: [bravo]), 1);
+
+      expect(output.toString(), '$bySurface  bravo#their-router — Unrelated\n');
+      expect(error.toString(), startsWith('error: cannot write '));
+    });
+
+    test('adds no option', () {
+      expect(DecisionNewCommand().argParser.options.keys.toSet(), {
+        'help',
+        'title',
+        'body',
+        'surface',
+        'decision-maker',
+        'consulted',
+        'informed',
+        'obsoletes',
+        'updates',
+        'bead',
+        'date',
+        'register',
+        'repo-root',
+        'roster',
+        'max-slug-length',
+      });
     });
   });
 }

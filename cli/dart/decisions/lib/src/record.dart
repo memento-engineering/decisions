@@ -172,6 +172,13 @@ abstract interface class DecisionRecorder {
   });
 }
 
+/// Called with a draft that passed every check and the origin register it is
+/// about to be written into; see [DecisionRecordService].
+typedef DecisionDraftAccepted = void Function({
+  required DecisionDraft draft,
+  required String originRegister,
+});
+
 /// The write mechanics of recording a decision: identity, collision, body
 /// shape, birth values, quoting and a first-write lint.
 ///
@@ -187,17 +194,24 @@ final class DecisionRecordService implements DecisionRecorder {
   /// otherwise by a linter over the same [_roster]. The slug, the register's
   /// existing entries and the default candidate lint all apply the register's
   /// limit in [_slugLimits].
+  ///
+  /// [_onAccepted] runs once per accepted draft: after the last check and
+  /// before anything is written, the register directory included. It never
+  /// runs for a refused draft, and it must not throw. The write can still
+  /// fail after it ran.
   DecisionRecordService({
     DateTime Function()? clock,
     this._linter,
     this._roster = const DecisionRegisterRoster.empty(),
     this._slugLimits = const DecisionSlugLimits(),
+    this._onAccepted,
   }) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
   final DecisionLinter? _linter;
   final DecisionRoster _roster;
   final DecisionSlugLimits _slugLimits;
+  final DecisionDraftAccepted? _onAccepted;
 
   /// The slug limit of a register whose caller supplies none.
   @Deprecated('The slug limit is a register setting; use DecisionSlugLimits.')
@@ -266,6 +280,7 @@ final class DecisionRecordService implements DecisionRecorder {
       fileName: fileName,
       source: source,
     );
+    _onAccepted?.call(draft: draft, originRegister: originRegister);
 
     try {
       Directory(registerPath).createSync(recursive: true);

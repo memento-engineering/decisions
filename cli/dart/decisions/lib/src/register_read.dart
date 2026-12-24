@@ -11,7 +11,18 @@ import 'register_union.dart';
 /// force verbs' library code maps the same errors through `_refusing` in
 /// `mutation.dart`, which rethrows a refusal for its caller to print. Any
 /// other error passes through.
-T? readOrRefuse<T extends Object>(StringSink error, T Function() read) {
+T? readOrRefuse<T extends Object>(StringSink error, T Function() read) =>
+    readOr((reason) => error.writeln('error: $reason'), read);
+
+/// Returns what [read] returns, or hands the reason to [onRefused] and
+/// returns null when a register cannot be read or is ambiguous.
+///
+/// This holds the one wording of those reasons; [readOrRefuse] is the form for
+/// a command that refuses on them. Any other error passes through.
+T? readOr<T extends Object>(
+  void Function(String reason) onRefused,
+  T Function() read,
+) {
   final String reason;
   try {
     return read();
@@ -27,6 +38,6 @@ T? readOrRefuse<T extends Object>(StringSink error, T Function() read) {
     // An exception made without a path holds the empty string, not null.
     reason = path == null || path.isEmpty ? message : '$path: $message';
   }
-  error.writeln('error: $reason');
+  onRefused(reason);
   return null;
 }
