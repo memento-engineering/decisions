@@ -506,6 +506,81 @@ ${forms[index]}''');
     });
   });
 
+  group('the docs state the answer', () {
+    String read(String path) =>
+        File(p.join(_repoRoot, path)).readAsStringSync();
+
+    test('SPEC.md: the input, the refusal and the paragraph', () {
+      final recording = _folded(_section(read('SPEC.md'), 'Recording'));
+      for (final sentence in [
+        'The answer to what a later change would get wrong without the entry '
+            'is required, as `--binds <text>`.',
+        'A missing answer, or one that is empty or only whitespace, is a '
+            'usage error, as a missing title is, and nothing is written.',
+        'The verb checks that an answer exists, never whether it is good.',
+        'It is written as the first paragraph after the H1, `Without this '
+            'entry: <text>`, with its whitespace collapsed to single spaces '
+            'so that it is one line.',
+        'It is body text: it adds no front matter key, no heading and no lint '
+            'rule, and a hand-written entry without it stays valid.',
+      ]) {
+        expect(recording, contains(sentence));
+      }
+      final supplied = recording.substring(
+        recording.indexOf('The author supplies the judgement'),
+        recording.indexOf('and the verb does the mechanics'),
+      );
+      expect(
+        supplied,
+        contains(
+          'a title, what a later change would get wrong without the entry,',
+        ),
+      );
+    });
+
+    test('README.md: the option in the prose and in the example', () {
+      final section = _section(read('README.md'), 'Record a decision');
+      for (final sentence in [
+        '`--binds` says what a later change would get wrong without this '
+            'entry.',
+        'It is required, and a blank value is a usage error.',
+        'The answer becomes the first paragraph after the H1, as `Without '
+            'this entry: <text>`, so a reviewer sees it in the diff.',
+      ]) {
+        expect(_folded(section), contains(sentence));
+      }
+      final example = RegExp(
+        r'^```sh\n(.*?)^```$',
+        multiLine: true,
+        dotAll: true,
+      ).firstMatch(section)![1]!;
+      expect(
+        example,
+        contains(
+          "  --binds 'A later change adds a watcher back, and two owners react "
+          "to one edit' \\\n",
+        ),
+      );
+    });
+
+    test('templates/decision.md: the line, marked optional', () {
+      final template = read('templates/decision.md');
+      final h1 = template.indexOf('\n# ');
+      final answer = template.indexOf(
+        '\n<!-- Optional. One line, for the reviewer. Omit rather than '
+        'invent. -->\n'
+        'Without this entry: {what a later change would get wrong}\n',
+      );
+      expect(h1, isNonNegative);
+      expect(answer, greaterThan(h1));
+      expect(
+        template.indexOf('\n## Context and Problem Statement\n'),
+        greaterThan(answer),
+      );
+      expect(template.indexOf('\n## '), greaterThan(answer));
+    });
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema = jsonDecode(
       File(p.join(_repoRoot, 'schema', 'decision.schema.json'))

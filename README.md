@@ -186,9 +186,14 @@ matter, and lints the register with the new entry in it before writing anything.
 ```sh
 decisions new agents-never-watch-files \
   --title 'Agents never watch files' \
+  --binds 'A later change adds a watcher back, and two owners react to one edit' \
   --surface 'lib/src/watch/**' --decision-maker nico --decision-maker agent \
   --updates no-file-watching --body body.md      # or --body - to read stdin
 ```
+
+`--binds` says what a later change would get wrong without this entry. It is required, and a blank
+value is a usage error. The answer becomes the first paragraph after the H1, as
+`Without this entry: <text>`, so a reviewer sees it in the diff.
 
 Just before it writes, it prints the entries in force that already cover the draft: first those that
 govern the same surfaces, then those with a similar title, one `<repo>#<slug>` and title per line.
