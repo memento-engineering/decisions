@@ -428,24 +428,62 @@ List<String> expectedForceCache({
   ...roster.unresolvableCached(cached),
 ]..sort();
 
+/// Whether [surface], as authored, is roster-wide: it names a path of the
+/// whole roster and may match nothing in a single checkout.
+///
+/// This is the one test of an authored surface for the `roster:` marker.
+/// [isRosterWideSurfaceUnmatched] is the only other place that spells the
+/// marker, because it reads the text of a lint diagnostic and not a surface.
+bool isRosterWideSurface(String surface) => surface.startsWith('roster:');
+
+/// One authored surface, read in the namespace of the register that holds it.
+///
+/// This is the one reading of a surface: [matchesDecisionSurface] and every
+/// other consumer that asks what a surface governs go through it.
+final class DecisionSurface {
+  /// Creates the reading of [surface] as [originRegister] authors it.
+  DecisionSurface({required String originRegister, required String surface})
+    : this._(originRegister, surface.replaceAll('\\', '/'));
+
+  DecisionSurface._(String originRegister, String normalized)
+    : namesEveryRegister = normalized.startsWith('*/'),
+      qualified = normalized.startsWith('*/')
+          ? normalized
+          : '$originRegister/$normalized';
+
+  /// The surface with the register it names in front, `/` separated.
+  ///
+  /// A surface beginning with `*/` is already qualified as a wildcard. Every
+  /// other one, a `roster:` surface included, gets its origin register.
+  final String qualified;
+
+  /// Whether the surface begins with `*/` and so names every register.
+  final bool namesEveryRegister;
+
+  late final Glob _glob = Glob(qualified, context: p.posix);
+
+  /// Whether this surface governs [rosterRelativePath], a concrete path
+  /// qualified with its register.
+  ///
+  /// Throws a [FormatException] when the surface is a malformed glob.
+  bool matches(String rosterRelativePath) =>
+      _glob.matches(_normalizeSurfaceQuery(rosterRelativePath));
+}
+
 /// Whether [surfaces] govern [rosterRelativePath] for [originRegister].
 ///
-/// A surface beginning with `*/` is already roster-qualified as a wildcard.
-/// Every other authored surface is qualified with its origin register.
+/// Each surface is read as [DecisionSurface] reads it, in order, stopping at
+/// the first that matches.
 bool matchesDecisionSurface({
   required String originRegister,
   required Iterable<String> surfaces,
   required String rosterRelativePath,
-}) {
-  final normalized = _normalizeSurfaceQuery(rosterRelativePath);
-  return surfaces.any((surface) {
-    final normalizedSurface = surface.replaceAll('\\', '/');
-    final pattern = normalizedSurface.startsWith('*/')
-        ? normalizedSurface
-        : '$originRegister/$normalizedSurface';
-    return Glob(pattern, context: p.posix).matches(normalized);
-  });
-}
+}) => surfaces.any(
+  (surface) => DecisionSurface(
+    originRegister: originRegister,
+    surface: surface,
+  ).matches(rosterRelativePath),
+);
 
 /// The register a roster-qualified surface query names: the first path
 /// segment of [rosterRelativePath] once normalised as [matchesDecisionSurface]

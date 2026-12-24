@@ -282,7 +282,7 @@ bool _hasAlternative(
   DecisionEntry entry,
   List<String> terms,
 ) {
-  final title = _title(entry.body);
+  final title = decisionTitle(entry.body);
   final fields = <(String, String)>[
     if (title != null) ('title', title),
     ('slug', entry.slug),
@@ -299,7 +299,9 @@ bool _hasAlternative(
   return null;
 }
 
-String? _title(String body) {
+/// The title an entry's [body] carries: the text of its first level-one ATX
+/// heading, or null when it has none.
+String? decisionTitle(String body) {
   final match = RegExp(
     r'^#(?!#)\s+(.+?)\s*#*\s*$',
     multiLine: true,
