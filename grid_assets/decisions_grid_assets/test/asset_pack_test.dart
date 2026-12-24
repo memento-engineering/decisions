@@ -442,6 +442,84 @@ void main() {
     expect(rubric, contains('structural contradiction'));
   });
 
+  test('decision-alignment holds a cited entry to every clause the plan '
+      'bears on', () {
+    final rubric = File(
+      p.join(_generatedRubrics.path, 'decision-alignment.md'),
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+
+    // The rule.
+    expect(
+      rubric,
+      contains(
+        'For each entry the spec cites, read the whole entry and not only '
+        'the clause the spec quotes.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'when the plan departs from it, narrows it, or makes a statement in '
+        'it untrue.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'it quotes the clause and says in one sentence why it does or does '
+        'not bind the plan.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'a clause the plan merely complies with or does not touch is not '
+        'owed a quote.',
+      ),
+    );
+
+    // The bands.
+    String band(String letter, String end) {
+      final start = rubric.indexOf('- **$letter** —');
+      return rubric.substring(start, rubric.indexOf(end, start));
+    }
+
+    expect(
+      band('A', '- **B** —'),
+      contains('acknowledges every other bearing clause of each cited entry'),
+    );
+    final b = band('B', '- **C** —');
+    expect(b, contains('leaves a bearing clause unacknowledged'));
+    expect(b, contains('receives B at best'));
+    final d = band('D', '- **F** —');
+    expect(
+      d,
+      contains(
+        'returns a decision that plainly governs a surface this spec '
+        'touches, and the spec does not cite it.',
+      ),
+    );
+    expect(
+      d,
+      contains(
+        'misses a bearing clause that does bind the plan, and honouring that '
+        'clause would change the design.',
+      ),
+    );
+    expect(
+      band('F', '## Calibration'),
+      contains('would invert or undo a load-bearing clause'),
+    );
+
+    // The worked example.
+    expect(
+      rubric,
+      contains(
+        'does not say why the second does not bind the new verb: grade **B**.',
+      ),
+    );
+  });
+
   test(
     'sibling-register contradiction fixture is F with offending slug',
     () async {
