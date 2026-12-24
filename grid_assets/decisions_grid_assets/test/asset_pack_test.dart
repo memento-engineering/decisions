@@ -520,6 +520,48 @@ void main() {
     );
   });
 
+  test('decision-alignment opens every cited entry and pins the edges of the '
+      'clause rule', () {
+    final rubric = File(
+      p.join(_generatedRubrics.path, 'decision-alignment.md'),
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+
+    String section(String start, String end) {
+      final from = rubric.indexOf(start);
+      return rubric.substring(from, rubric.indexOf(end, from));
+    }
+
+    final rule = section('## Reading each cited entry whole', '## Bands');
+    for (final sentence in [
+      'take the `originPath` of its record from `<station> decisions index '
+          '--json`, run without `--surface`.',
+      'Report a cited entry that cannot be opened, and never grade the lane '
+          'clean with it unread.',
+      'A clause scoped to something else still bears when the plan does, on '
+          'a neighbouring surface, what the clause forbids or denies.',
+      'Where the plan makes a statement untrue, that sentence says so.',
+      'Quote every unacknowledged clause in the rationale and name the part '
+          'of the plan that bears on it.',
+    ]) {
+      expect(rule, contains(sentence));
+    }
+    expect(
+      section('- **B** —', '- **C** —'),
+      contains(
+        'B covers only the silence: a missed clause that binds and would '
+        'change the design is a D, and a plan that would undo a load-bearing '
+        'clause is still an F.',
+      ),
+    );
+    expect(
+      rubric.substring(rubric.indexOf('## Calibration')),
+      contains(
+        'a register given to either verb is never skipped. A spec adds a '
+        'third verb that skips a missing register.',
+      ),
+    );
+  });
+
   test(
     'sibling-register contradiction fixture is F with offending slug',
     () async {

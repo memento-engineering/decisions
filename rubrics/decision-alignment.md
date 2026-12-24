@@ -61,7 +61,9 @@ never grade the lane clean on a crashed or incomplete lookup.
 For each entry the spec cites, read the whole entry and not only the clause the
 spec quotes. Where the index did not return a cited entry, open it by its cited
 slug in its own register; that reads an entry the spec names and is no search
-for candidates.
+for candidates. To find that register, take the `originPath` of its record from
+`<station> decisions index --json`, run without `--surface`. Report a cited
+entry that cannot be opened, and never grade the lane clean with it unread.
 
 A clause **bears on the plan** when the plan departs from it, narrows it, or
 makes a statement in it untrue. A clause scoped to something else still bears
