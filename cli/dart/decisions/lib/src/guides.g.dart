@@ -236,8 +236,9 @@ below the growth threshold.
 
 Report a signal the verb gives as `unavailable` as `unavailable` on the
 worksheet, with its reason, and never as zero. With no ledger, that holds for
-signal 3 and for the lens half of signal 1. A list the verb gives as
-`unavailable` has no rows: report it so, and do not derive it another way.
+signal 3 and for the lens half of signal 1. With one, report those two with the
+values the ledger gives. A list the verb gives as `unavailable` has no rows:
+report it so, and do not derive it another way.
 
 A docket that fires also lists consolidation candidates (step 3). A candidate is
 not a signal: it fires no docket, and no docket is held for one alone.
@@ -367,10 +368,11 @@ with the same meaning, and that each `dropped` clause has a true reason. Its
 findings go in the row's `argument` column.
 
 **An amendment that cannot be resolved.** The verb names it in the row's
-`unresolved`, and `decisions clauses` refuses. When the count without it still
-reaches five, the entry keeps its row. Make no draft. The row's `argument` names
-the unresolved amendment, its disposition carries the slug a later draft would
-take, and the row is `deferred` without a ruling.
+`unresolved`, and `decisions clauses` refuses. When only the ledger fires, the
+verb gives no such row, and that refusal names the amendment. When the count
+without it still reaches five, the entry keeps its row. Make no draft. The row's
+`argument` names the unresolved amendment, its disposition carries the slug a
+later draft would take, and the row is `deferred` without a ruling.
 
 Nothing is retired before the owner accepts the row. When the row is rejected or
 deferred, the draft goes with `$docket_scratch`, and a later docket drafts afresh.

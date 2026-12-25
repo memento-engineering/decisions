@@ -305,10 +305,42 @@ void main() {
     ], within: _folded(_between(_consolidationHeading, _presentHeading)));
   });
 
+  test('names the members of the verb that the worksheet is built from', () {
+    _expectInOrder([
+      '* `lastDocket`: the `slug` and `date` of the last docket, or null.',
+      '* `fires`: whether a signal the verb measured reached its threshold.',
+      "* `signals[]`: each signal's value and threshold, or `unavailable` and "
+          'why.',
+      '* `contradictions[]`: each with `ruleId`, `file` and `message`.',
+      '* `forceRequests` and `candidates`: each with a `status`, and `rows` '
+          'when `listed`.',
+      '* `retiredBodies[]`: each with `file` and `command`.',
+    ], within: _folded(_between(_computeHeading, _firesHeading)));
+    expect(
+      _folded(_between(_worksheetHeading, _consolidationHeading)),
+      contains(
+        'Contradiction rows come from `contradictions` and from the lens '
+        'grades in the ledger, force-request rows from `forceRequests`, and '
+        'citation rows from the ledger.',
+      ),
+    );
+    expect(
+      _folded(_between(_presentHeading, _applyHeading)),
+      contains(
+        '`evidence` is literal and never a paraphrase: the `ruleId` and `file` '
+        'of a contradiction, the `command` of a force request, the count or '
+        'grade the ledger gives, or the growth count.',
+      ),
+    );
+  });
+
   test('reports an unavailable signal as unavailable and never as zero', () {
     _expectInOrder([
       'Report a signal the verb gives as `unavailable` as `unavailable` on the '
           'worksheet, with its reason, and never as zero.',
+      'With no ledger, that holds for signal 3 and for the lens half of '
+          'signal 1.',
+      'With one, report those two with the values the ledger gives.',
       'A list the verb gives as `unavailable` has no rows: report it so, and '
           'do not derive it another way.',
     ], within: _folded(_between(_firesHeading, _worksheetHeading)));
@@ -338,6 +370,7 @@ void main() {
           'only marker of the last docket. No other state exists, and none may '
           'be introduced.',
       'Hold at most one docket per register per day.',
+      'When `lastDocket.date` is today, carry the signals to the next docket.',
     ], within: _folded(_between(_computeHeading, _firesHeading)));
     expect(
       _folded(_between(_worksheetHeading, _consolidationHeading)),
@@ -725,11 +758,12 @@ void main() {
       _folded(_between(_consolidationHeading, _presentHeading)),
       contains(
         '**An amendment that cannot be resolved.** The verb names it in the '
-        "row's `unresolved`, and `decisions clauses` refuses. When the count "
-        'without it still reaches five, the entry keeps its row. Make no '
-        "draft. The row's `argument` names the unresolved amendment, its "
-        'disposition carries the slug a later draft would take, and the row '
-        'is `deferred` without a ruling.',
+        "row's `unresolved`, and `decisions clauses` refuses. When only the "
+        'ledger fires, the verb gives no such row, and that refusal names the '
+        'amendment. When the count without it still reaches five, the entry '
+        "keeps its row. Make no draft. The row's `argument` names the "
+        'unresolved amendment, its disposition carries the slug a later draft '
+        'would take, and the row is `deferred` without a ruling.',
       ),
     );
   });
