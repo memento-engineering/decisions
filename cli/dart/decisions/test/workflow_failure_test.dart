@@ -146,6 +146,28 @@ void main() {
       );
     });
 
+    test('every such line of every step and job of a parsed file', () {
+      final document = loadYaml(r'''
+jobs:
+  first:
+    steps:
+      - run: |
+          echo "a=$(one)"
+          echo safe
+          echo "b=$(two)"
+      - run: echo "c=$(three)"
+  second:
+    steps:
+      - run: echo "d=$(four)"
+''');
+      expect(_hiddenFailureProblems('ci.yaml', document), [
+        contains(r'job first: `echo "a=$(one)"`'),
+        contains(r'job first: `echo "b=$(two)"`'),
+        contains(r'job first: `echo "c=$(three)"`'),
+        contains(r'job second: `echo "d=$(four)"`'),
+      ]);
+    });
+
     for (final (name, script) in [
       ('the same line with printf', _oldLine.replaceFirst('echo', 'printf')),
       ('an echo continued onto the substitution', 'echo a \\\n  "\$(cmd)"\n'),
