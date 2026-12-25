@@ -442,6 +442,391 @@ void main() {
     });
   });
 
+  group('decisions docket', () {
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    Future<int> run(List<String> args) {
+      output.clear();
+      error.clear();
+      return DecisionsCommandRunner(output: output, error: error).run(args);
+    }
+
+    Future<int> docket([List<String> args = const []]) =>
+        run(['docket', '--register', alpha, '--repo-root', root(), ...args]);
+
+    Future<Map<String, Object?>> docketJson([
+      List<String> args = const [],
+    ]) async {
+      expect(await docket([...args, '--json']), 0);
+      return jsonDecode(output.toString()) as Map<String, Object?>;
+    }
+
+    /// A pending `updates` edge that owes a force command.
+    void writePending() {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'old-rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'new-rule',
+        updates: ['old-rule'],
+      );
+    }
+
+    test('both hosts carry the verb', () {
+      expect(
+        DecisionsCommand(output: StringBuffer()).subcommands['docket']?.name,
+        'docket',
+      );
+      expect(
+        DecisionsCommandRunner(output: StringBuffer()).commands['docket']?.name,
+        'docket',
+      );
+    });
+
+    test('--help states the contract', () async {
+      expect(await run(['docket', '--help']), 0);
+      final help = output.toString().replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        help,
+        startsWith(
+          'Compute whether a docket is due, and its rows; writes nothing. ',
+        ),
+      );
+      expect(help, contains('whether or not a docket is due'));
+      expect(help, contains('what lint then did not check is unavailable'));
+      expect(help, contains('Exits 1 with "error: <reason>" on stderr'));
+      expect(help, contains('A malformed invocation is a usage error (64)'));
+      expect(error.toString(), isEmpty);
+    });
+
+    test('a quiet register exits 0 and reads as text', () async {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+
+      expect(await docket(), 0);
+      expect(error.toString(), isEmpty);
+      expect(
+        output.toString(),
+        'docket docs/decisions: not due\n'
+        'last docket: none\n'
+        'signals:\n'
+        '- 1 contradiction: 0 (fires at 1)\n'
+        '- 1 contradiction, decision-alignment lens: '
+        'unavailable ($_noLedger)\n'
+        '- 2 pending force request: 0 (fires at 1)\n'
+        '- 3 citation pressure: unavailable ($_noLedger)\n'
+        '- 4 growth: 1 (fires at 10)\n'
+        'contradictions: 0\n'
+        'pending force requests: 0\n'
+        'consolidation candidates: none listed, because no docket is due\n',
+      );
+    });
+
+    test('a due docket exits 0 and lists its rows as text', () async {
+      writePending();
+      writeUnmatched();
+      _writeEntry(alpha, date: '2026-01-02', slug: 'docket-2026-01-02');
+
+      expect(await docket(), 0);
+      expect(error.toString(), isEmpty);
+      expect(
+        output.toString(),
+        'docket docs/decisions: due\n'
+        'last docket: 2026-01-02\n'
+        'signals:\n'
+        '- 1 contradiction: 1 (fires at 1), fired\n'
+        '- 1 contradiction, decision-alignment lens: '
+        'unavailable ($_noLedger)\n'
+        '- 2 pending force request: 1 (fires at 1), fired\n'
+        '- 3 citation pressure: unavailable ($_noLedger)\n'
+        '- 4 growth: 1 (fires at 10)\n'
+        'contradictions: 1\n'
+        '- docs/decisions/2026-01-03-unmatched.md: [surface.unmatched] '
+        'surface "gone/**" matched no filesystem entry\n'
+        'pending force requests: 1\n'
+        '- decisions update old-rule --by new-rule ${location()}\n'
+        'consolidation candidates: 0\n',
+      );
+    });
+
+    test('what no ledger measures is unavailable in the JSON', () async {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+
+      final signals = (await docketJson())['signals']! as List<Object?>;
+      const unavailable = {'status': 'unavailable', 'reason': _noLedger};
+      expect((signals[0]! as Map<String, Object?>)['lens'], unavailable);
+      expect(signals[2], {
+        'signal': 3,
+        'name': 'citation pressure',
+        'threshold': 5,
+        ...unavailable,
+      });
+    });
+
+    group('answers in part', () {
+      final broken = <String, (String, void Function(String register))>{
+        'a malformed entry': (
+          DecisionLintRules.entrySchema,
+          (register) =>
+              File(p.join(register, '2026-01-04-broken.md'))
+                  .writeAsStringSync('no yaml'),
+        ),
+        'a dangling local edge': (
+          DecisionLintRules.edgeDanglingLocal,
+          (register) => _writeEntry(
+            register,
+            date: '2026-01-04',
+            slug: 'broken',
+            updates: ['nowhere'],
+          ),
+        ),
+        'a malformed reference': (
+          DecisionLintRules.edgeInvalidReference,
+          (register) => _writeEntry(
+            register,
+            date: '2026-01-04',
+            slug: 'broken',
+            updates: ['Not_A_Slug'],
+          ),
+        ),
+      };
+      for (final MapEntry(key: name, value: (rule, write)) in broken.entries) {
+        test('a register with $name', () async {
+          writePending();
+          write(alpha);
+          const file = 'docs/decisions/2026-01-04-broken.md';
+          final reason = 'lint did not check force, because of $rule on $file';
+
+          expect(await docket(), 0);
+          expect(error.toString(), isEmpty);
+          final text = output.toString();
+          expect(text, startsWith('docket docs/decisions: due\n'));
+          expect(
+            text,
+            contains('\n- 1 contradiction: 1 (fires at 1), fired\n'),
+          );
+          expect(text, contains('\ncontradictions: 1\n- $file: [$rule] '));
+          for (final title in [
+            '- 2 pending force request',
+            'pending force requests',
+            'consolidation candidates',
+          ]) {
+            expect(text, contains('\n$title: unavailable ($reason)\n'));
+          }
+          expect(text, isNot(contains('decisions update')));
+
+          final json = await docketJson();
+          final unavailable = {'status': 'unavailable', 'reason': reason};
+          expect(json['fires'], isTrue);
+          expect((json['signals']! as List<Object?>)[1], {
+            'signal': 2,
+            'name': 'pending force request',
+            'threshold': 1,
+            ...unavailable,
+          });
+          expect(json['forceRequests'], unavailable);
+          expect(json['candidates'], unavailable);
+          expect(
+            (json['contradictions']! as List<Object?>).single,
+            allOf(containsPair('ruleId', rule), containsPair('file', file)),
+          );
+        });
+      }
+
+      test('every finding that stopped lint is in the reason', () async {
+        broken['a malformed entry']!.$2(alpha);
+        _writeEntry(
+          alpha,
+          date: '2026-01-05',
+          slug: 'dangling',
+          updates: ['nowhere'],
+        );
+
+        expect(await docket(), 0);
+        expect(
+          output.toString(),
+          contains(
+            'because of entry.schema on docs/decisions/2026-01-04-broken.md; '
+            'edge.dangling-local on docs/decisions/2026-01-05-dangling.md)',
+          ),
+        );
+      });
+    });
+
+    test('a malformed entry dated after the marker is counted', () async {
+      _writeEntry(alpha, date: '2026-01-02', slug: 'docket-2026-01-02');
+      File(p.join(alpha, '2026-01-03-broken.md')).writeAsStringSync('no yaml');
+      File(p.join(alpha, 'no-date.md')).writeAsStringSync('no yaml');
+
+      expect(await docket(), 0);
+      expect(output.toString(), contains('\n- 4 growth: 1 (fires at 10)\n'));
+    });
+
+    test('a docket entry that does not parse is still the marker', () async {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      File(p.join(alpha, '2026-01-02-docket-2026-01-02.md'))
+          .writeAsStringSync('no yaml');
+
+      expect(await docket(), 0);
+      expect(output.toString(), contains('\nlast docket: 2026-01-02\n'));
+      expect(output.toString(), contains('\n- 4 growth: 0 (fires at 10)\n'));
+    });
+
+    group('refuses', () {
+      final refused = <String, (String, void Function(String register))>{
+        'a missing register directory': (
+          'no such register directory',
+          (register) => Directory(register).deleteSync(recursive: true),
+        ),
+        'a duplicate slug': (
+          'twin',
+          (register) {
+            _writeEntry(register, date: '2026-01-01', slug: 'twin');
+            _writeEntry(register, date: '2026-01-02', slug: 'twin');
+          },
+        ),
+        'a duplicate reference': (
+          'A1',
+          (register) {
+            _writeEntry(
+              register,
+              date: '2026-01-01',
+              slug: 'one',
+              legacyId: 'A1',
+            );
+            _writeEntry(
+              register,
+              date: '2026-01-02',
+              slug: 'two',
+              legacyId: 'A1',
+            );
+          },
+        ),
+        'an unsupported spec': (
+          'unsupported decision spec 2',
+          (register) => _writeEntry(
+            register,
+            date: '2026-01-01',
+            slug: 'future',
+            spec: 2,
+          ),
+        ),
+      };
+      for (final MapEntry(key: name, value: (reason, write))
+          in refused.entries) {
+        for (final args in [
+          <String>[],
+          ['--json'],
+        ]) {
+          test([name, ...args].join(' '), () async {
+            write(alpha);
+
+            expect(await docket(args), 1);
+            expect(output.toString(), isEmpty);
+            expect(error.toString(), startsWith('error: '));
+            expect(error.toString(), contains(reason));
+          });
+        }
+      }
+    });
+
+    test('a roster sibling that cannot be read does not refuse the '
+        'run', () async {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(bravo, date: '2026-01-01', slug: 'twin');
+      _writeEntry(bravo, date: '2026-01-02', slug: 'twin');
+
+      expect(
+        await docket([
+          '--roster',
+          bravo,
+          '--roster',
+          p.join(sandbox.path, 'charlie', 'docs', 'decisions'),
+        ]),
+        0,
+      );
+      expect(error.toString(), isEmpty);
+      expect(output.toString(), startsWith('docket docs/decisions: not due\n'));
+    });
+
+    test('a force command carries an explicit roster and limit, and settles '
+        'its request', () async {
+      writePending();
+      final roster = p.join(sandbox.path, 'my bravo', 'docs', 'decisions');
+
+      final json = await docketJson([
+        '--roster',
+        roster,
+        '--max-slug-length',
+        ' 90',
+      ]);
+      final rows = (json['forceRequests']! as Map<String, Object?>)['rows']!;
+      expect(
+        ((rows as List<Object?>).single! as Map<String, Object?>)['command'],
+        'decisions update old-rule --by new-rule ${location()} '
+        "--roster '$roster' --max-slug-length 90",
+      );
+
+      expect(
+        await run([
+          'update',
+          'old-rule',
+          '--by',
+          'new-rule',
+          ...location().split(' '),
+        ]),
+        0,
+      );
+      expect(await docket(), 0);
+      expect(output.toString(), startsWith('docket docs/decisions: not due\n'));
+    });
+
+    test('--max-slug-length reads a register with a longer slug', () async {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'a' * 81);
+
+      expect(await docket(), 0);
+      expect(output.toString(), contains('[entry.schema] invalid `slug`'));
+      expect(output.toString(), contains('candidates: unavailable ('));
+
+      expect(await docket(['--max-slug-length', '81']), 0);
+      expect(output.toString(), startsWith('docket docs/decisions: not due\n'));
+      expect(output.toString(), contains('\npending force requests: 0\n'));
+    });
+
+    test('a malformed invocation is a usage error', () async {
+      for (final args in [
+        ['--ledger'],
+        ['docs/decisions'],
+        ['--max-slug-length', '0'],
+      ]) {
+        expect(await docket(args), 64, reason: '$args');
+        expect(output.toString(), isEmpty, reason: '$args');
+        expect(error.toString(), isNotEmpty, reason: '$args');
+      }
+    });
+
+    test('a run changes no file of the register', () async {
+      writePending();
+      writeUnmatched();
+      Map<String, String> snapshot() => {
+        for (final file in Directory(
+          sandbox.path,
+        ).listSync(recursive: true).whereType<File>())
+          file.path: file.readAsStringSync(),
+      };
+
+      final before = snapshot();
+      expect(await docket(), 0);
+      expect(await docket(['--json']), 0);
+      expect(snapshot(), before);
+    });
+  });
+
   group('the JSON matches its schema', () {
     void expectValid(DecisionDocketResult result) {
       final schema = JsonSchema.create(

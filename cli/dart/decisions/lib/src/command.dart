@@ -6,6 +6,7 @@ import 'package:args/command_runner.dart';
 
 import 'clause_map.dart';
 import 'committed_text.dart';
+import 'docket_command.dart';
 import 'doctor_command.dart';
 import 'index_command.dart';
 import 'instructions_command.dart';
@@ -14,6 +15,7 @@ import 'mutation.dart';
 import 'new_command.dart';
 import 'register_union.dart';
 import 'render_command.dart';
+import 'roster_option.dart';
 import 'search_command.dart';
 import 'slug_limit_option.dart';
 import 'version.dart';
@@ -155,6 +157,13 @@ List<Command<int>> _verbs({
       slugLimits: slugLimits,
       output: resolvedOutput,
     ),
+    DocketCommand(
+      linter: linter,
+      registerPaths: resolvedRegisterPaths,
+      slugLimits: slugLimits,
+      output: resolvedOutput,
+      error: resolvedError,
+    ),
     DoctorCommand(output: resolvedOutput, slugLimits: slugLimits),
     RenderCommand(
       output: resolvedOutput,
@@ -219,7 +228,11 @@ final class _LintCommand extends Command<int> {
         defaultsTo: '.',
         help: 'Repository root used to resolve governed surfaces.',
       )
-      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp)
+      ..addMultiOption(
+        'roster',
+        valueHelp: 'register-path',
+        help: rosterOptionHelp,
+      )
       ..addFlag(
         'json',
         negatable: false,
@@ -256,7 +269,7 @@ final class _LintCommand extends Command<int> {
     final linter =
         _linter ??
         DecisionLintService(
-          roster: _resolveRoster(argResults!, _registerPaths, slugLimits),
+          roster: resolveRoster(argResults!, _registerPaths, slugLimits),
           slugLimits: slugLimits,
         );
     final linted = linter.lint(
@@ -369,7 +382,11 @@ final class _MutationCommand extends Command<int> {
         defaultsTo: '.',
         help: 'Repository root used for candidate linting.',
       )
-      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp);
+      ..addMultiOption(
+        'roster',
+        valueHelp: 'register-path',
+        help: rosterOptionHelp,
+      );
     addMaxSlugLengthOption(argParser);
   }
 
@@ -411,7 +428,7 @@ final class _MutationCommand extends Command<int> {
         _mutator ??
         DecisionMutationService(
           linter: _linter,
-          roster: _resolveRoster(argResults!, _registerPaths, slugLimits),
+          roster: resolveRoster(argResults!, _registerPaths, slugLimits),
           slugLimits: slugLimits,
           committedText: _committedText,
         );
@@ -451,7 +468,11 @@ final class _ClausesCommand extends Command<int> {
         defaultsTo: 'docs/decisions',
         help: 'Decision register containing the entry.',
       )
-      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp)
+      ..addMultiOption(
+        'roster',
+        valueHelp: 'register-path',
+        help: rosterOptionHelp,
+      )
       ..addFlag(
         'json',
         negatable: false,
@@ -497,7 +518,7 @@ final class _ClausesCommand extends Command<int> {
     try {
       final clauses =
           DecisionClauseService(
-            roster: _resolveRoster(results, _registerPaths, slugLimits),
+            roster: resolveRoster(results, _registerPaths, slugLimits),
             slugLimits: slugLimits,
           ).list(
             registerPath: results.option('register')!,
@@ -549,7 +570,11 @@ final class _PruneCommand extends Command<int> {
         defaultsTo: '.',
         help: 'Repository root used for candidate linting.',
       )
-      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp);
+      ..addMultiOption(
+        'roster',
+        valueHelp: 'register-path',
+        help: rosterOptionHelp,
+      );
     addMaxSlugLengthOption(argParser);
   }
 
@@ -602,7 +627,7 @@ final class _PruneCommand extends Command<int> {
 
     final service = DecisionPruneService(
       linter: _linter,
-      roster: _resolveRoster(results, _registerPaths, slugLimits),
+      roster: resolveRoster(results, _registerPaths, slugLimits),
       slugLimits: slugLimits,
       committedText: _committedText,
     );
@@ -673,7 +698,11 @@ final class _ResurfaceCommand extends Command<int> {
         defaultsTo: '.',
         help: 'Repository root used to resolve --to and for candidate linting.',
       )
-      ..addMultiOption('roster', valueHelp: 'register-path', help: _rosterHelp);
+      ..addMultiOption(
+        'roster',
+        valueHelp: 'register-path',
+        help: rosterOptionHelp,
+      );
     addMaxSlugLengthOption(argParser);
   }
 
@@ -719,7 +748,7 @@ final class _ResurfaceCommand extends Command<int> {
 
     final service = DecisionResurfaceService(
       linter: _linter,
-      roster: _resolveRoster(results, _registerPaths, slugLimits),
+      roster: resolveRoster(results, _registerPaths, slugLimits),
       slugLimits: slugLimits,
     );
     try {
@@ -739,25 +768,4 @@ final class _ResurfaceCommand extends Command<int> {
       return 1;
     }
   }
-}
-
-const _rosterHelp =
-    'Sibling decision register resolved for <repo>#<slug> edges; repeatable. '
-    'Defaults to the composed register resolver.';
-
-/// The roster a verb resolves cross-register references against.
-///
-/// Explicit `--roster` paths win; otherwise the composed resolver is read
-/// afresh, so a station sees the registers its roster mounts right now. Each
-/// sibling is read under its own limit in [slugLimits].
-DecisionRoster _resolveRoster(
-  ArgResults results,
-  RegisterPathResolver registerPaths,
-  DecisionSlugLimits slugLimits,
-) {
-  final explicit = results.multiOption('roster');
-  return DecisionRegisterRoster.fromRegisterPaths(
-    explicit.isNotEmpty ? explicit : registerPaths(),
-    slugLimits: slugLimits,
-  );
 }

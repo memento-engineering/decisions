@@ -32,7 +32,7 @@ by copying `templates/` and writing files.
 | Tier | What you get | Needs |
 |---|---|---|
 | 0 — prose | format, templates, a greppable register, skills as plain markdown | nothing |
-| 1 — CLI | `decisions lint / index / search / new / update / obsolete / vacate / clauses / prune / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
+| 1 — CLI | `decisions lint / index / search / docket / new / update / obsolete / vacate / clauses / prune / resurface / render`, `prime / guide / skills` for agents, `doctor`; readable text out, JSON on request | the [`decisions` binary](#install-the-cli), or any ecosystem impl |
 | 2 — grid | overlay-installed skills, the committee lens, roster-wide cross-repo index and search, decision beads | a station |
 
 The [Gas City pack](#install-in-gas-city) is a way to deliver tier 1 to a Gas City rig's agents,
@@ -258,6 +258,10 @@ decisions prune --all                                     # every superseded and
 
 `--all` cuts everything or nothing: a vacated entry stops it until you cut that entry by itself.
 
+`decisions docket` says whether a docket, the review where a person rules on retiring or amending
+entries, is due, and lists its rows. A signal it could not measure reads `unavailable`, never zero.
+It writes nothing and exits `0` whether or not a docket is due.
+
 ## What is ours
 
 Borrowed deliberately: MADR's vocabulary, sections, path and status values (MIT/CC0); the IETF's
@@ -272,10 +276,10 @@ linked to the work graph**.
 The format is settled at spec 1 and self-hosted in [`docs/decisions/`](docs/decisions).
 
 All three tiers are built. Tier 0 works today by copying `templates/`. Tier 1 is the Dart engine
-in [`cli/dart/decisions/`](cli/dart/decisions): `lint`, `index`, `search`, `new`, `update`,
-`obsolete`, `vacate`, `clauses`, `prune` and `resurface` work the register; `render` writes its
-lineage views; `prime`, `guide` and `skills` teach an agent to use it; `doctor` checks that the
-binary can work this register. Tier 2 is
+in [`cli/dart/decisions/`](cli/dart/decisions): `lint`, `index`, `search`, `docket`, `new`,
+`update`, `obsolete`, `vacate`, `clauses`, `prune` and `resurface` work the register; `render`
+writes its lineage views; `prime`, `guide` and `skills` teach an agent to use it; `doctor` checks
+that the binary can work this register. Tier 2 is
 [`grid_assets/decisions_grid_assets/`](grid_assets/decisions_grid_assets), which installs the
 `decide` and `ratify` skills, vends the `decision-alignment` rubric, and composes a
 `<station> decisions` command over a live roster.

@@ -324,6 +324,8 @@ String? _whenToReach(String verb) => switch (verb) {
     'list the decisions governing a path (--surface) before changing it',
   'new' => 'record a decision just made; `guide decide` says how',
   'lint' => 'validate the register after any write',
+  'docket' =>
+    'compute whether a docket is due, and its rows; guide ratify says how',
   'doctor' => 'check this binary can work this register (exit 0, 1, 2)',
   'obsolete' ||
   'update' ||
