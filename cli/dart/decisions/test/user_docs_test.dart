@@ -619,6 +619,26 @@ ${forms[index]}''');
     expect(entries[amended]!.cachedUpdatedBy, contains(slug));
   });
 
+  test('the register holds the ruling on decisions docket', () {
+    const slug =
+        'decisions-docket-names-what-it-could-not-measure-and-exits-0-when-'
+        'one-is-due';
+    final ruling = readRegister(p.join(_repoRoot, 'docs', 'decisions'))
+        .singleWhere((entry) => entry.slug == slug);
+
+    expect(p.basename(ruling.file), '2026-12-25-$slug.md');
+    expect(ruling.status, 'accepted');
+    expect(ruling.obsoletes, isEmpty);
+    expect(ruling.updates, isEmpty);
+    expect(ruling.surfaces, [
+      'schema/docket-result.schema.json',
+      'cli/dart/decisions/lib/src/docket.dart',
+      'cli/dart/decisions/lib/src/docket_command.dart',
+    ]);
+    // The work bead closes when the change lands; a ruling cites its own.
+    expect(ruling.bead, isNot('dec-p7f.6'));
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema = jsonDecode(
       File(p.join(_repoRoot, 'schema', 'decision.schema.json'))
