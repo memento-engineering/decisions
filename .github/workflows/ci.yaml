@@ -46,7 +46,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read the pinned dafny_dart commit
         id: pin
-        run: echo "ref=$(tool/generate_graph.sh --print-ref)" >>"$GITHUB_OUTPUT"
+        # An assignment of its own: inside echo, a failed lookup would exit 0
+        # and leave the cache key below naming no commit.
+        run: |
+          ref="$(tool/generate_graph.sh --print-ref)"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
