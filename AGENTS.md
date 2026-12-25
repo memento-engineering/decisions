@@ -59,9 +59,10 @@ the edit:
   force an entry has or how cycles are found, change the spec and its proofs, then run
   `tool/generate_graph.sh` from the repo root: it proves the spec before it writes. It fetches the
   translator at the release tag or commit `pubspec.yaml` pins for `dafny_values`;
-  `DAFNY_DART=<checkout>` uses one you already have. No test sees a stale file, because the gate has no Dafny: CI's
-  `verified_graph` job does. The package holds nothing hand-written but its library file and a few
-  example tests, so the engine's own tests and mutation runs cover hand-written code only.
+  `DAFNY_DART=<checkout>` uses one you already have. No test sees a stale file, because the gate
+  has no Dafny: CI's `verified_graph` job does. The package holds nothing hand-written but its
+  library file and a few example tests, so the engine's own tests and mutation runs cover
+  hand-written code only.
   `cli/dart/decisions/lib/src/graph.dart` is the hand-written adapter over it, and
   `test/graph_agreement_test.dart` there compares the adapter with the hand-written graph kept in
   `test/support/reference_graph.dart`.
