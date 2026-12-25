@@ -1,7 +1,7 @@
 # Agent Instructions — `decisions`
 
 The register pattern, and memento's reference implementation. This is the ONE
-agent doc for this repo; `CLAUDE.md` imports it.
+agent doc for this repo.
 
 **This repo is PUBLIC.** Adopters clone it to get the format. Keep that in view for every
 line you write here: see *Maintainer docs vs. user docs* below.
