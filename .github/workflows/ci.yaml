@@ -46,7 +46,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read the pinned dafny_dart commit
         id: pin
-        run: echo "ref=$(tool/generate_graph.sh --print-ref)" >>"$GITHUB_OUTPUT"
+        run: |
+          ref="$(tool/generate_graph.sh --print-ref)"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
