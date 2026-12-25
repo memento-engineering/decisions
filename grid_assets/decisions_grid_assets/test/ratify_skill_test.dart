@@ -39,14 +39,16 @@ String _between(String start, String end) {
 /// [text] with every run of whitespace folded to one space.
 String _folded(String text) => text.replaceAll(RegExp(r'\s+'), ' ');
 
-const _signalsHeading = '### 3. Compute the four signals';
-const _worksheetHeading = '### 4. Build the worksheet';
+const _computeHeading = '### 1. Compute the docket';
+const _firesHeading =
+    '### 2. Add the citation ledger, then decide whether the docket fires';
+const _worksheetHeading = '### 3. Build the worksheet';
 const _consolidationHeading = '#### Consolidation rows';
 const _presentHeading = '#### Present the worksheet';
-const _applyHeading = '### 5. Apply the accepted rows in this order';
+const _applyHeading = '### 4. Apply the accepted rows in this order';
 const _orderHeading = '#### The consolidation order';
 const _recordHeading =
-    "### 6. Record the docket's own entry, last, and validate";
+    "### 5. Record the docket's own entry, last, and validate";
 
 /// One sandbox repository: a register plus the surfaces its entries govern.
 final class _Docket {
@@ -215,49 +217,144 @@ void main() {
   test('binds the worksheet to the four ratified docket signals', () {
     for (final clause in [
       'decisions#docket-triggers',
-      '| 1 | contradiction |',
-      '| 2 | pending force request |',
-      '| 3 | citation pressure |',
-      '| 4 | growth |',
-      '| 1, immediately |',
-      '| 5 | the citation ledger |',
-      '| 10 | `docket_new` |',
-      'It does NOT fire on the calendar, on bead\ncloses, on landings',
+      'It does NOT fire on the calendar, on bead closes, on landings, or on '
+          'register size alone below the growth threshold.',
       'Hold a docket for ONE register',
-      'Never report an unmeasured signal as zero.',
     ]) {
-      expect(_skill, contains(clause), reason: clause);
+      expect(_folded(_skill), contains(clause), reason: clause);
+    }
+    _expectInOrder([
+      '| pending force request | 2 |',
+      '| contradiction | 1 |',
+      '| citation pressure | 3 |',
+      '| growth | 4 |',
+    ], within: _between(_worksheetHeading, _consolidationHeading));
+  });
+
+  test('computes signals and rows with decisions docket and no shell', () {
+    _expectInOrder([
+      r'decisions docket --json --register "$docket_register" --repo-root .',
+      'The verb computes the signals and the rows. Parse its JSON, never its '
+          'readable form.',
+      'When it refuses, no signal can be trusted: report the refusal and hold '
+          'no docket.',
+    ], within: _folded(_between(_computeHeading, _firesHeading)));
+    for (final word in [
+      'grep',
+      'awk',
+      'docket_since',
+      'docket_new',
+      'lint.json',
+      'index.json',
+    ]) {
+      expect(_skill, isNot(contains(word)), reason: word);
     }
   });
 
-  test('reads the two commands and parses their JSON, never their prose', () {
+  test('adds the citation ledger before deciding whether the docket fires', () {
     _expectInOrder([
-      r'decisions lint "$docket_register" --repo-root . --json',
-      r'decisions index --json > "$docket_scratch/index.json"',
-      'Never scrape the prose form of either command.',
-      'Only decisions whose `originRegister` is the register under docket may '
-          'be RULED',
-    ]);
+      'When the caller supplies one, add it before you decide whether the '
+          'docket fires.',
+      'five citations of one decision by `decision-alignment` since the last '
+          'docket (signal 3)',
+      'one decision the lens graded F for a structural contradiction (the '
+          'lens half of signal 1)',
+      'The last docket is `lastDocket.date`; when `lastDocket` is null, every '
+          'citation counts.',
+      'The docket fires when `fires` is true or when either ledger signal '
+          'reaches its threshold.',
+      "Never stop on the verb's answer alone while a ledger is still to be "
+          'read.',
+      'When neither holds, say so, hold no docket and write nothing.',
+    ], within: _folded(_between(_firesHeading, _worksheetHeading)));
+  });
+
+  test('finds candidates by the short route only when the ledger alone '
+      'fires', () {
+    _expectInOrder([
+      'When the verb fires, they are the rows it lists in `candidates`',
+      'When only the ledger fires, the verb lists none, so find them by this '
+          'route.',
+      'From `decisions index --json`, take each `accepted` decision of this '
+          'register that five or more `accepted` decisions name in a resolved '
+          '`updates` edge, and confirm each one:',
+      r'decisions clauses <slug> --register "$docket_register" --json',
+      'Only then count by hand',
+    ], within: _folded(_between(_consolidationHeading, _presentHeading)));
+  });
+
+  test('names the source of the new entries and of the amendment edges', () {
     expect(
-      _skill,
-      contains('with NO positional register argument is load-bearing'),
+      _folded(_between(_worksheetHeading, _consolidationHeading)),
+      contains(
+        'The verb counts growth and does not name the new entries: they are '
+        'the files of the register whose names carry a date after '
+        '`lastDocket.date`, or every entry when `lastDocket` is null. The '
+        'index carries no date.',
+      ),
+    );
+    _expectInOrder([
+      'Which entries an amendment updates, and which entries amend it, are in '
+          'the `edges[]` of `decisions index --json`.',
+      'Under a station, run it with no positional register, so that it returns '
+          'the whole roster.',
+      'Without one, name the register folders you have: '
+          '`decisions index --json docs/decisions <register-path>`',
+      'Read the edges of the amendment for what it updates, and the edges of '
+          'the other entries for what amends it.',
+    ], within: _folded(_between(_consolidationHeading, _presentHeading)));
+  });
+
+  test('reports an unavailable signal as unavailable and never as zero', () {
+    _expectInOrder([
+      'Report a signal the verb gives as `unavailable` as `unavailable` on the '
+          'worksheet, with its reason, and never as zero.',
+      'A list the verb gives as `unavailable` has no rows: report it so, and '
+          'do not derive it another way.',
+    ], within: _folded(_between(_firesHeading, _worksheetHeading)));
+  });
+
+  test('writes nothing before the human rules and takes no batch accept', () {
+    expect(
+      _folded(_skill),
+      contains(
+        'Write no entry and run no force command before the human has ruled '
+        'on its row.',
+      ),
+    );
+    expect(
+      _folded(_between(_presentHeading, _applyHeading)),
+      contains('There is no default and no batch accept.'),
+    );
+  });
+
+  test('keeps the rules of a docket that are not computing', () {
+    expect(_folded(_skill), contains('Hold a docket for ONE register'));
+    _expectInOrder([
+      'Only entries of the register under docket are ruled on.',
+      '`retiredBodies` lists each entry with a `retired.body-present` finding.',
+      'it fires no docket and takes no row',
+      "The docket's own entry, whose slug is `docket-<YYYY-MM-DD>`, is the "
+          'only marker of the last docket. No other state exists, and none may '
+          'be introduced.',
+      'Hold at most one docket per register per day.',
+    ], within: _folded(_between(_computeHeading, _firesHeading)));
+    expect(
+      _folded(_between(_worksheetHeading, _consolidationHeading)),
+      contains(
+        'A docket NEVER edits an authored field. `obsoletes`, `updates`, '
+        '`spec`, `slug`, `bead` and `legacy-id` are written by their author '
+        'once, and `surfaces` changes only through `decisions resurface` after '
+        'a move, never at a docket',
+      ),
     );
   });
 
   test('uses the docket entry as the only per-register marker', () {
     expect(_skill, contains('slug: docket-{YYYY-MM-DD}'));
-    expect(
-      _skill,
-      contains(
-        r"'^[[:space:]]*slug:[[:space:]]*docket-[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        r"[[:space:]]*$'",
-      ),
-    );
-    expect(_skill, contains('No other state exists, and none may'));
-    expect(_skill, contains('Hold at most one docket per register per day.'));
     _expectInOrder([
-      '### 5. Apply the accepted rows in this order',
-      "### 6. Record the docket's own entry, last, and validate",
+      _applyHeading,
+      _recordHeading,
       'write it even when every row was rejected',
       'decisions lint docs/decisions --repo-root .',
     ]);
@@ -420,53 +517,34 @@ void main() {
     expect(result.isClean, isTrue, reason: '${result.toJson()}');
   });
 
-  test('scopes force refusal and settles authored rows one at a time', () {
-    for (final clause in [
-      'lints the full candidate register exactly once',
-      'only non-exempt diagnostics on the entries the operation touches',
-      'original\nrepo-root-relative path and sorted rule ids',
-      'Unrelated lint findings remain in place and do not block the operation.',
-      'The target slug is positional.',
-      '`obsolete` and `update` take the successor with\n`--by`',
-      '`vacate` takes it with `--successor`',
-    ]) {
-      expect(_skill, contains(clause), reason: clause);
-    }
+  test('settles authored rows one at a time', () {
     _expectInOrder([
-      'apply them one row at a time',
-      'lint after\nthe final row',
-      'Never hand-edit a force cache',
-    ]);
-    expect(
-      _skill,
-      contains(
-        'candidate register is not clean: <path> [<rule, ...>]; '
-        '<path> [<rule, ...>]',
-      ),
-    );
+      'apply them one row at a time in the order above',
+      'lint after the final row',
+      'Never hand-edit a force cache to settle a row.',
+    ], within: _folded(_between(_applyHeading, _orderHeading)));
   });
 
-  test('says retiring cuts the target and needs its text committed', () {
-    final prose = _skill.replaceAll(RegExp(r'\s+'), ' ');
-    final apply = prose.substring(
-      prose.indexOf('### 5. Apply'),
-      prose.indexOf('### 6. Record'),
-    );
+  test('reads the refusal of a force command and never works around it', () {
+    final apply = _folded(_between(_applyHeading, _recordHeading));
     expect(
       apply,
       contains(
-        '`obsolete` and `vacate` also cut the target: its title and body '
-        'become a stub that names the successor. Both refuse until the '
-        "target's text is committed at `HEAD`. Commit the entry, then rerun",
+        'A force command that refuses writes nothing and says why. Read the '
+        'refusal and never work around it.',
       ),
     );
+    for (final removed in [
+      'candidate register is not clean',
+      'Honour what the force commands enforce',
+    ]) {
+      expect(apply, isNot(contains(removed)), reason: removed);
+    }
   });
 
   test('an uncut retired entry fires no docket and is pruned', () {
     final prose = _skill.replaceAll(RegExp(r'\s+'), ' ');
     for (final clause in [
-      '| 1 | contradiction | lint diagnostics other than '
-          '`retired.body-present`, plus',
       "That entry's force is already ruled",
       'it fires no docket and takes no row: cut it with the `decisions prune`',
       'A `retired.body-present` finding is settled the same way, with the '
@@ -477,20 +555,16 @@ void main() {
   });
 
   test('lists consolidation candidates without a fifth signal', () {
-    final signals = _between(_signalsHeading, _worksheetHeading);
-    final rows = signals
-        .split('\n')
-        .where((line) => RegExp(r'^\|\s*\d+\s*\|').hasMatch(line))
-        .toList();
-    expect(rows.map((row) => row.split('|')[1].trim()), ['1', '2', '3', '4']);
-    expect(rows.where((row) => row.contains('consolidation')), isEmpty);
     expect(
       _folded(_between(_worksheetHeading, _consolidationHeading)),
       contains('one per consolidation candidate, and nothing else'),
     );
     expect(
-      _folded(signals),
-      contains('it fires no docket, and no docket is held for one alone'),
+      _folded(_between(_firesHeading, _worksheetHeading)),
+      contains(
+        'A candidate is not a signal: it fires no docket, and no docket is '
+        'held for one alone',
+      ),
     );
 
     expect(
@@ -499,7 +573,7 @@ void main() {
         '| consolidation | none (listed at 5 amendments) | '
         '`consolidate into <slug>`: one new entry that restates the current '
         'rule and retires what it absorbs | `decide`, a commit, then the '
-        'force commands in the consolidation order of step 5 |',
+        'force commands in the consolidation order of step 4 |',
       ),
     );
 
@@ -615,7 +689,7 @@ void main() {
       'exactly one authored edge to the target',
       '$only, the new entry authors more than one edge: one `obsoletes` edge '
           'to each entry it retires and one `updates` edge to each entry that '
-          'step 4 names',
+          'step 3 names',
     ], within: _folded(_between(_applyHeading, _orderHeading)));
     expect(only.allMatches(_folded(_skill)), hasLength(3));
   });
@@ -643,7 +717,6 @@ void main() {
       'Run no force command on an entry of another register',
       'Without a station, give each of these commands the '
           '`--roster <register-path>` options that `decisions clauses` took',
-      'refuses when it cannot read one',
     ], within: _folded(_between(_orderHeading, _recordHeading)));
   });
 
@@ -651,9 +724,9 @@ void main() {
     expect(
       _folded(_between(_consolidationHeading, _presentHeading)),
       contains(
-        '**An amendment that cannot be resolved.** `decisions clauses` then '
-        'prints no rows and names the amendment on standard error. When the '
-        'hand count still reaches five, the entry keeps its row. Make no '
+        '**An amendment that cannot be resolved.** The verb names it in the '
+        "row's `unresolved`, and `decisions clauses` refuses. When the count "
+        'without it still reaches five, the entry keeps its row. Make no '
         "draft. The row's `argument` names the unresolved amendment, its "
         'disposition carries the slug a later draft would take, and the row '
         'is `deferred` without a ruling.',
