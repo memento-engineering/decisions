@@ -77,6 +77,57 @@ void main() {
     },
   );
 
+  test('forceBlockers holds the findings that stopped the force check', () {
+    DecisionLintResult lint(String register) =>
+        service.lint(registerPath: '$_fixtures/$register', repoRoot: '.');
+    bool isForce(DecisionLintDiagnostic item) =>
+        item.ruleId.startsWith('force.');
+
+    for (final register in [
+      'schema_register',
+      'dangling_register',
+      'duplicate_register',
+    ]) {
+      final result = lint(register);
+      expect(result.forceBlockers, isNotEmpty, reason: register);
+      expect(
+        DecisionLintRules.stopForceCheck,
+        containsAll({for (final item in result.forceBlockers) item.ruleId}),
+        reason: register,
+      );
+      expect(result.diagnostics.where(isForce), isEmpty, reason: register);
+    }
+
+    final checked = lint('graph_register');
+    expect(checked.forceBlockers, isEmpty);
+    expect(checked.diagnostics.where(isForce), isNotEmpty);
+
+    DecisionEntry retired(String status) => DecisionEntry(
+      file: '2026-01-01-old-rule.md',
+      body: '# Old rule',
+      status: status,
+      date: '2026-01-01',
+      spec: 1,
+      slug: 'old-rule',
+      surfaces: const ['README.md'],
+      obsoletes: const [],
+      updates: const [],
+      cachedObsoletedBy: null,
+      cachedUpdatedBy: const [],
+      bead: null,
+      legacyId: null,
+      decisionMakers: const [],
+    );
+    expect(
+      decisionPruneCommand(retired('superseded by new-rule')),
+      'decisions prune old-rule',
+    );
+    expect(
+      decisionPruneCommand(retired('deprecated')),
+      'decisions prune old-rule --successor <slug>',
+    );
+  });
+
   test('roster-wide exemption matches only marked unmatched surfaces', () {
     const marked = DecisionLintDiagnostic(
       ruleId: DecisionLintRules.surfaceUnmatched,

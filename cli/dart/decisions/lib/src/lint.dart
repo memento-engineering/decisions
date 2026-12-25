@@ -36,6 +36,20 @@ abstract final class DecisionLintRules {
   static const retiredBodyPresent = 'retired.body-present';
   static const surfaceUnmatched = 'surface.unmatched';
   static const specUnsupported = 'spec.unsupported';
+
+  /// The rules whose findings leave the register without a sound graph.
+  ///
+  /// One such finding stops lint before it derives force or looks for a cycle.
+  /// See [DecisionLintResult.forceBlockers].
+  static const stopForceCheck = <String>{
+    entrySchema,
+    identityFilename,
+    identityDuplicateSlug,
+    identityDuplicateReference,
+    edgeInvalidReference,
+    edgeDanglingLocal,
+    edgeAmbiguousLocal,
+  };
 }
 
 /// One deterministic lint violation.
@@ -140,6 +154,18 @@ bool isInForce(DecisionEntry entry) =>
         entry.status == 'rejected' ||
         entry.status.startsWith('superseded by '));
 
+/// The command that cuts [entry], an entry out of force, to its stub.
+///
+/// A vacated entry names no successor of its own, so the command then ends in
+/// a `<slug>` placeholder for the caller to fill in.
+String decisionPruneCommand(DecisionEntry entry) {
+  final successor = entry.status == 'deprecated' ? ' --successor <slug>' : '';
+  return 'decisions prune ${entry.slug}$successor';
+}
+
+bool _stopsForceCheck(DecisionLintDiagnostic diagnostic) =>
+    DecisionLintRules.stopForceCheck.contains(diagnostic.ruleId);
+
 /// A lint result split for CI by [isRosterWideSurfaceUnmatched].
 ///
 /// `decisions lint --gate` reads [result], which keeps every diagnostic the
@@ -181,6 +207,15 @@ final class DecisionLintResult {
   final String register;
   final List<DecisionLintDiagnostic> diagnostics;
   bool get isClean => diagnostics.isEmpty;
+
+  /// The findings that stopped the force check, in the order of [diagnostics].
+  ///
+  /// When it is not empty, lint checked no force cache and looked for no cycle
+  /// of `obsoletes` edges, so the absence of such a finding says nothing.
+  List<DecisionLintDiagnostic> get forceBlockers =>
+      List<DecisionLintDiagnostic>.unmodifiable(
+        diagnostics.where(_stopsForceCheck),
+      );
 
   Map<String, Object> toJson() => {
     'schemaVersion': schemaVersion,
@@ -224,7 +259,6 @@ final class DecisionLintService implements DecisionLinter {
     final diagnostics = <DecisionLintDiagnostic>[];
     final entries = <DecisionEntry>[];
     final unparsedFiles = <String>[];
-    var graphIsSound = true;
     final directory = Directory(register);
 
     if (!directory.existsSync()) {
@@ -285,21 +319,17 @@ final class DecisionLintService implements DecisionLinter {
             }
           }
         } else if (!isRetiredStub(entry)) {
-          final successor = entry.status == 'deprecated'
-              ? ' --successor <slug>'
-              : '';
           diagnostics.add(
             _diagnostic(
               entry,
               root,
               DecisionLintRules.retiredBodyPresent,
               'the retired entry still has its text; cut it with '
-              '"decisions prune ${entry.slug}$successor"',
+              '"${decisionPruneCommand(entry)}"',
             ),
           );
         }
       } on DecisionParseException catch (error) {
-        graphIsSound = false;
         unparsedFiles.add(error.file);
         diagnostics.add(
           DecisionLintDiagnostic.fromParseException(
@@ -316,7 +346,6 @@ final class DecisionLintService implements DecisionLinter {
     }
     final duplicateFiles = <String>{};
     for (final group in bySlug.values.where((group) => group.length > 1)) {
-      graphIsSound = false;
       for (final entry in group) {
         duplicateFiles.add(entry.file);
         diagnostics.add(
@@ -344,7 +373,6 @@ final class DecisionLintService implements DecisionLinter {
     for (final item in byReference.entries.where(
       (item) => item.value.map((entry) => entry.file).toSet().length > 1,
     )) {
-      graphIsSound = false;
       for (final entry in item.value) {
         diagnostics.add(
           _diagnostic(
@@ -379,7 +407,6 @@ final class DecisionLintService implements DecisionLinter {
           continue;
         }
         if (!_localReference.hasMatch(reference)) {
-          graphIsSound = false;
           diagnostics.add(
             _diagnostic(
               entry,
@@ -392,7 +419,6 @@ final class DecisionLintService implements DecisionLinter {
         }
         final targets = byReference[reference] ?? const <DecisionEntry>[];
         if (targets.isEmpty) {
-          graphIsSound = false;
           diagnostics.add(
             DecisionLintDiagnostic.danglingLocalEdge(
               file: _display(entry.file, root),
@@ -401,7 +427,6 @@ final class DecisionLintService implements DecisionLinter {
             ),
           );
         } else if (targets.length > 1) {
-          graphIsSound = false;
           diagnostics.add(
             _diagnostic(
               entry,
@@ -414,7 +439,7 @@ final class DecisionLintService implements DecisionLinter {
       }
     }
 
-    if (graphIsSound) {
+    if (!diagnostics.any(_stopsForceCheck)) {
       final graph = DecisionGraph(entries);
       for (final cycle in graph.obsoletesCycles) {
         final slugs = cycle.map((entry) => '"${entry.slug}"').join(', ');
