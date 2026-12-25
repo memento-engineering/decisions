@@ -10,6 +10,12 @@ Added:
   readable text or with `--json`. A signal it could not measure is `unavailable`, and it exits 0
   whether or not a docket is due.
 
+Changed:
+
+- The `ratify` guide computes a docket with `decisions docket --json`, adds the caller's citation
+  ledger, and keeps only what needs judgement. The signals, thresholds and rulings of a docket are
+  unchanged.
+
 ## 0.6.0
 
 Breaking:
