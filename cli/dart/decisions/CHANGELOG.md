@@ -2,6 +2,14 @@
 
 Releases before 0.6.0 have no entry here; see the tags `decisions-v*`.
 
+## Unreleased
+
+Added:
+
+- `decisions docket` computes the four signals of a docket and its rows for one register, as
+  readable text or with `--json`. A signal it could not measure is `unavailable`, and it exits 0
+  whether or not a docket is due.
+
 ## 0.6.0
 
 Breaking:

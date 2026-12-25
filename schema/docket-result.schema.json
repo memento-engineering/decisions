@@ -1,0 +1,228 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/memento-engineering/decisions/schema/docket-result.schema.json",
+  "title": "decisions docket result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "register",
+    "lastDocket",
+    "fires",
+    "signals",
+    "contradictions",
+    "forceRequests",
+    "candidates",
+    "retiredBodies"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "register": { "type": "string" },
+    "lastDocket": {
+      "description": "The newest docket entry of the register, or null when it never held a docket.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slug", "date"],
+          "properties": {
+            "slug": { "type": "string", "pattern": "^docket-\\d{4}-\\d{2}-\\d{2}$" },
+            "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          }
+        }
+      ]
+    },
+    "fires": {
+      "description": "Whether a docket is due: any measured signal reached its threshold.",
+      "type": "boolean"
+    },
+    "signals": {
+      "type": "array",
+      "minItems": 4,
+      "additionalItems": false,
+      "items": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["signal", "name", "threshold", "status", "value", "fired", "lens"],
+          "properties": {
+            "signal": { "const": 1 },
+            "name": { "const": "contradiction" },
+            "threshold": { "const": 1 },
+            "status": { "const": "measured" },
+            "value": { "type": "integer", "minimum": 0 },
+            "fired": { "type": "boolean" },
+            "lens": { "$ref": "#/definitions/unavailable" }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["signal", "name", "threshold", "status", "value", "fired"],
+              "properties": {
+                "signal": { "const": 2 },
+                "name": { "const": "pending force request" },
+                "threshold": { "const": 1 },
+                "status": { "const": "measured" },
+                "value": { "type": "integer", "minimum": 0 },
+                "fired": { "type": "boolean" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["signal", "name", "threshold", "status", "reason"],
+              "properties": {
+                "signal": { "const": 2 },
+                "name": { "const": "pending force request" },
+                "threshold": { "const": 1 },
+                "status": { "const": "unavailable" },
+                "reason": { "type": "string", "minLength": 1 }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["signal", "name", "threshold", "status", "reason"],
+          "properties": {
+            "signal": { "const": 3 },
+            "name": { "const": "citation pressure" },
+            "threshold": { "const": 5 },
+            "status": { "const": "unavailable" },
+            "reason": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["signal", "name", "threshold", "status", "value", "fired"],
+          "properties": {
+            "signal": { "const": 4 },
+            "name": { "const": "growth" },
+            "threshold": { "const": 10 },
+            "status": { "const": "measured" },
+            "value": { "type": "integer", "minimum": 0 },
+            "fired": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "contradictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ruleId", "file", "message"],
+        "properties": {
+          "ruleId": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "forceRequests": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "rows"],
+          "properties": {
+            "status": { "const": "listed" },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["target", "author", "kind", "command"],
+                "properties": {
+                  "target": { "type": "string", "minLength": 1 },
+                  "author": {
+                    "description": "A slug of this register, or <repo>#<slug> of another.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": { "enum": ["obsoletes", "updates"] },
+                  "command": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        { "$ref": "#/definitions/unavailable" }
+      ]
+    },
+    "candidates": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "rows"],
+          "properties": {
+            "status": { "const": "listed" },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["entry", "count", "amendments", "unresolved"],
+                "properties": {
+                  "entry": { "type": "string", "minLength": 1 },
+                  "count": { "type": "integer", "minimum": 5 },
+                  "amendments": {
+                    "description": "The amendments in force, as <repo>#<slug>.",
+                    "type": "array",
+                    "minItems": 5,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "unresolved": {
+                    "description": "Amendments that could not be read, as the entry spells them. They are not counted.",
+                    "type": "array",
+                    "items": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "description": "No docket is due, so no candidate is looked for.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "const": "not-due" } }
+        },
+        { "$ref": "#/definitions/unavailable" }
+      ]
+    },
+    "retiredBodies": {
+      "description": "Retired entries that still have their text. They fire nothing and are no row.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "command"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "command": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "unavailable": {
+      "description": "What was not measured, and why. It is never reported as zero or as an empty list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

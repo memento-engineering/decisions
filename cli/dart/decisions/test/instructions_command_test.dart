@@ -101,6 +101,21 @@ void main() {
       );
     });
 
+    test('lists docket on one line with its cue', () async {
+      final output = StringBuffer();
+
+      await DecisionsCommandRunner(output: output).run(['prime']);
+      expect(
+        output.toString(),
+        matches(
+          RegExp(
+            r'\n  docket +compute whether a docket is due, and its rows; '
+            r'guide ratify says how\n',
+          ),
+        ),
+      );
+    });
+
     test('names the station prefix when grouped', () async {
       final output = StringBuffer();
       final station = CommandRunner<int>('station', 'fixture')
