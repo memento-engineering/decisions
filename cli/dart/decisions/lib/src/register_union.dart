@@ -134,10 +134,15 @@ final class DecisionRegisterUnion implements DecisionRoster {
   /// and for each local edge that does not resolve, while refusing inputs that
   /// cannot form a supported, unambiguous union.
   ///
+  /// No slug limit leaves an entry out: an entry whose slug is over the limit
+  /// is read like any other, and held to the same rules of the union.
+  ///
   /// An entry that authors an unresolved local edge stays in the union, and
   /// its graph keeps the edge in [DecisionGraph.pendingEdges].
   ///
-  /// Each register is read under its own limit in [slugLimits].
+  /// Each register's own limit in [slugLimits] only decides which slugs are
+  /// counted, in one [DecisionLintRules.slugOverLimit] diagnostic for the
+  /// register.
   factory DecisionRegisterUnion.fromRegisterPaths(
     Iterable<String> registerPaths, {
     DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
@@ -164,7 +169,7 @@ final class DecisionRegisterUnion implements DecisionRoster {
       final unparsedFiles = <String>[];
       final entries = readRegister(
         path,
-        maxSlugLength: slugLimits.forRegister(name),
+        maxSlugLength: null,
         onParseError: (error) {
           unparsedFiles.add(error.file);
           diagnostics.add(DecisionLintDiagnostic.fromParseException(error));
@@ -179,6 +184,19 @@ final class DecisionRegisterUnion implements DecisionRoster {
             '$decisionEntrySpecMaximum',
           );
         }
+      }
+      final limit = slugLimits.forRegister(name);
+      final overLimit = entries
+          .where((entry) => entry.slug.length > limit)
+          .length;
+      if (overLimit > 0) {
+        diagnostics.add(
+          DecisionLintDiagnostic.slugsOverLimit(
+            registerPath: path,
+            count: overLimit,
+            limit: limit,
+          ),
+        );
       }
       registersByName[name] = DecisionRegisterSnapshot._(
         originRegister: name,
@@ -216,8 +234,9 @@ final class DecisionRegisterUnion implements DecisionRoster {
   /// The same parsed registers, named for their snapshot role.
   List<DecisionRegisterSnapshot> get snapshots => registers;
 
-  /// Entries that could not be parsed and local edges that do not resolve, in
-  /// deterministic file/rule/message order.
+  /// Entries that could not be parsed, local edges that do not resolve and
+  /// each register's count of slugs over its limit, in deterministic
+  /// file/rule/message order.
   final List<DecisionLintDiagnostic> diagnostics;
 
   /// Finds the register named [originRegister], or returns null when absent.

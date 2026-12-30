@@ -14,8 +14,9 @@ import 'slug_limit_option.dart';
 final class DecisionSearchCommand extends Command<int> {
   /// Creates the command with lazy register resolution and injectable sinks.
   ///
-  /// Every register is read under its limit in [_slugLimits] unless
-  /// `--max-slug-length` names one for the run.
+  /// Every entry is read, whatever the length of its slug; a register's limit
+  /// in [_slugLimits], or the one `--max-slug-length` names for the run, only
+  /// decides which slugs are counted.
   DecisionSearchCommand({
     RegisterPathResolver? registerPaths,
     StringSink? output,
@@ -101,6 +102,8 @@ final class DecisionSearchCommand extends Command<int> {
       '\n'
       'Exits 0 with the hits on stdout; an entry that does not parse and a '
       'local edge\nthat does not resolve are reported on stderr.\n'
+      'An entry whose slug is over the limit is read, and counted in one '
+      'diagnostic.\n'
       'Exits 1 with "error: <reason>" on stderr and nothing on stdout when a\n'
       'register cannot be read or is ambiguous.\n'
       'A malformed invocation is a usage error (64).';

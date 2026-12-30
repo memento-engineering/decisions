@@ -20,8 +20,9 @@ final class IndexCommand extends Command<int> {
   ///
   /// Explicit positional paths win. When argv carries none, [_registerPaths]
   /// is invoked at run time; omitting it preserves the tier-1 zero-path
-  /// refusal. Every register is read under its limit in [_slugLimits] unless
-  /// `--max-slug-length` names one for the run.
+  /// refusal. Every entry is read, whatever the length of its slug; a
+  /// register's limit in [_slugLimits], or the one `--max-slug-length` names
+  /// for the run, only decides which slugs are counted.
   IndexCommand({
     StringSink? output,
     StringSink? error,
@@ -62,7 +63,10 @@ final class IndexCommand extends Command<int> {
       '\n'
       'Exits 0 with the index on stdout; an entry that does not parse and a '
       'local\nedge that does not resolve are reported in the result\'s '
-      'diagnostics.\nExits 1 with "error: <reason>" on stderr and nothing on '
+      'diagnostics.\n'
+      'An entry whose slug is over the limit is read, and counted in one '
+      'diagnostic.\n'
+      'Exits 1 with "error: <reason>" on stderr and nothing on '
       'stdout when a\nregister cannot be read or is ambiguous.\n'
       'A malformed invocation is a usage error (64).';
 

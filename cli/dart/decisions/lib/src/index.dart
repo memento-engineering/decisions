@@ -99,7 +99,8 @@ final class DecisionIndex {
 
   /// Reads [registerPaths] and resolves their authored graphs into one union.
   ///
-  /// Each register is read under its own limit in [slugLimits].
+  /// Every entry is read, whatever the length of its slug: each register's
+  /// limit in [slugLimits] only decides which slugs are counted.
   factory DecisionIndex.fromRegisterPaths(
     Iterable<String> registerPaths, {
     DecisionSlugLimits slugLimits = const DecisionSlugLimits(),
@@ -167,8 +168,9 @@ final class DecisionIndex {
   /// All decisions in deterministic origin-register/slug order.
   final List<IndexedDecision> decisions;
 
-  /// Entries that could not be parsed and local edges that do not resolve, in
-  /// deterministic file/rule/message order.
+  /// Entries that could not be parsed, local edges that do not resolve and
+  /// each register's count of slugs over its limit, in deterministic
+  /// file/rule/message order.
   final List<DecisionLintDiagnostic> diagnostics;
 
   /// Returns only decisions governing [rosterRelativePath].

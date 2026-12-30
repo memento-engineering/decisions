@@ -1020,6 +1020,14 @@ $_body''');
         ], 'duplicate origin register "bravo"');
       });
 
+      test('a register with a slug over the limit in two files', () async {
+        final slug = 'a' * 81;
+        entry(bravo, slug);
+        entry(bravo, slug, date: '2026-01-02');
+
+        await expectOneWarning([bravo], 'duplicate slug "$slug"');
+      });
+
       test('a register with a duplicate slug', () async {
         entry(bravo, 'twice');
         entry(bravo, 'twice', date: '2026-01-02');
@@ -1085,27 +1093,12 @@ $_body''');
       );
     });
 
-    test('a slug over the limit is reported with the limit, and compared '
-        'under a limit that allows it', () async {
+    test('a slug over the limit is compared, with no warning', () async {
       final slug = 'a' * 81;
       entry(bravo, slug);
 
       expectWritten(await record(resolved: [bravo]));
-      expect(output.toString(), today());
-      expect(
-        error.toString(),
-        'warning: 1 existing entry that does not parse was not compared: '
-        '${p.join(bravo, '2026-01-01-$slug.md')}: [entry.schema] invalid '
-        '`slug`: 81 characters, over the limit of 80; --max-slug-length <n> '
-        'reads a register with longer slugs\n',
-      );
 
-      File(written()).deleteSync();
-      output.clear();
-      error.clear();
-      expectWritten(
-        await record(resolved: [bravo], extra: ['--max-slug-length', '120']),
-      );
       expect(
         output.toString(),
         '$bySurface  bravo#$slug — Unrelated\n${today()}',

@@ -10,6 +10,14 @@ Added:
   readable text or with `--json`. A signal it could not measure is `unavailable`, and it exits 0
   whether or not a docket is due.
 
+Fixed:
+
+- `decisions index` and `decisions search` list an entry whose slug is over the limit, and
+  `decisions new` compares a draft with it, where each dropped it before. `index` and `search` count
+  such slugs in one `slug.over-limit` diagnostic a register, and `lint` still refuses each. Two
+  over-long entries of one slug, or one of an unsupported spec, now make `index`, `search` and
+  `docket` refuse the run.
+
 Changed:
 
 - The `ratify` guide computes a docket with `decisions docket --json`, adds the caller's citation

@@ -181,6 +181,53 @@ void main() {
     expect(index.diagnostics.single.file, _malformedEntry);
   });
 
+  test('three slugs over the limit give one diagnostic that counts them', () {
+    final sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+    addTearDown(() => sandbox.deleteSync(recursive: true));
+    final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+    final slugs = [
+      for (final (letter, length) in const [
+        ('a', 80),
+        ('b', 81),
+        ('c', 82),
+        ('d', 120),
+      ])
+        letter * length,
+    ];
+    for (final slug in slugs) {
+      _writeSlugEntry(register, slug);
+    }
+
+    final index = DecisionIndex.fromRegisterPaths([register]);
+
+    expect(index.decisions.map((decision) => decision.slug), slugs);
+    final diagnostic = index.diagnostics.single;
+    expect(diagnostic.ruleId, DecisionLintRules.slugOverLimit);
+    expect(diagnostic.file, register);
+    expect(
+      diagnostic.message,
+      '3 slug(s) over the limit of 80, read all the same: lint refuses them; '
+      "--max-slug-length <n> names a register's own limit",
+    );
+  });
+
+  test(
+    'an over-long entry that does not parse is reported and not counted',
+    () {
+      final sandbox = Directory.systemTemp.createTempSync('decisions-index-');
+      addTearDown(() => sandbox.deleteSync(recursive: true));
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      _writeSlugEntry(register, 'a' * 81, unknownKey: 'odd-key');
+
+      final index = DecisionIndex.fromRegisterPaths([register]);
+
+      expect(index.decisions, isEmpty);
+      final diagnostic = index.diagnostics.single;
+      expect(diagnostic.ruleId, DecisionLintRules.entrySchema);
+      expect(diagnostic.message, 'unknown register keys: odd-key');
+    },
+  );
+
   test('infers the store from a grid worktree register path', () {
     final sandbox = Directory.systemTemp.createTempSync('decisions-index-');
     try {
@@ -266,6 +313,25 @@ register:
 ---
 
 # CI policy
+''');
+}
+
+/// Writes an accepted entry with [slug] into [register].
+void _writeSlugEntry(String register, String slug, {String? unknownKey}) {
+  File(p.join(register, '2026-01-01-$slug.md'))
+    ..createSync(recursive: true)
+    ..writeAsStringSync('''
+---
+status: accepted
+date: 2026-01-01
+decision-makers: [fixture]
+register:
+  spec: 1
+  slug: $slug
+  surfaces: ["lib/**"]${unknownKey == null ? '' : '\n  $unknownKey: true'}
+---
+
+# Fixture
 ''');
 }
 

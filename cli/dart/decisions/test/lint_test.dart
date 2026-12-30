@@ -685,7 +685,7 @@ void main() {
       },
     );
 
-    test('index lists the long slug under the flag, and a diagnostic without '
+    test('index lists the long slug under the flag, and counts it without '
         'it', () async {
       expect(
         await run(['index', '--json', '--max-slug-length', '160', reg]),
@@ -700,16 +700,16 @@ void main() {
       output.clear();
       expect(await run(['index', '--json', reg]), 0);
       final unlimited = jsonDecode(output.toString()) as Map<String, Object?>;
-      expect(unlimited['decisions'], isEmpty);
-      expect(unlimited['diagnostics'], hasLength(1));
+      expect((unlimited['decisions']! as List).map((d) => (d as Map)['slug']), [
+        longSlug,
+      ]);
       expect(
         ((unlimited['diagnostics']! as List).single as Map)['message'],
-        'invalid `slug`: 120 characters, over the limit of 80; '
-        '--max-slug-length <n> reads a register with longer slugs',
+        _overLimitMessage(80),
       );
     });
 
-    test('search finds the long slug under the flag, and reports it without '
+    test('search finds the long slug under the flag, and counts it without '
         'it', () async {
       expect(await run(['search', '--max-slug-length', '160', 'aaaa']), 0);
       expect(output.toString(), contains('long_repo#$longSlug'));
@@ -718,8 +718,54 @@ void main() {
 
       output.clear();
       expect(await run(['search', 'aaaa']), 0);
-      expect(output.toString(), contains('0 hit(s)'));
-      expect(error.toString(), contains('invalid `slug`'));
+      expect(output.toString(), contains('long_repo#$longSlug'));
+      expect(output.toString(), contains('1 hit(s)'));
+      expect(
+        error.toString(),
+        '$reg: [slug.over-limit] ${_overLimitMessage(80)}\n',
+      );
+    });
+
+    test('a limit that fits every slug yields no diagnostic, explicit or '
+        'composed', () async {
+      Future<(List<Object?>, String)> read(
+        List<String> flag,
+        DecisionSlugLimits slugLimits,
+      ) async {
+        output.clear();
+        expect(
+          await run(['index', '--json', ...flag, reg], slugLimits: slugLimits),
+          0,
+        );
+        final decoded = jsonDecode(output.toString()) as Map<String, Object?>;
+        error.clear();
+        expect(
+          await run(['search', ...flag, 'aaaa'], slugLimits: slugLimits),
+          0,
+        );
+        return (decoded['diagnostics']! as List<Object?>, error.toString());
+      }
+
+      for (final (flag, limits) in const [
+        (['--max-slug-length', '120'], DecisionSlugLimits()),
+        (<String>[], DecisionSlugLimits(byRegister: {'long_repo': 120})),
+      ]) {
+        final (diagnostics, printed) = await read(flag, limits);
+        expect(diagnostics, isEmpty, reason: '$flag');
+        expect(printed, isEmpty, reason: '$flag');
+      }
+      for (final (flag, limits) in const [
+        (['--max-slug-length', '119'], DecisionSlugLimits()),
+        (<String>[], DecisionSlugLimits(byRegister: {'long_repo': 119})),
+      ]) {
+        final (diagnostics, printed) = await read(flag, limits);
+        expect(
+          (diagnostics.single! as Map)['message'],
+          _overLimitMessage(119),
+          reason: '$flag',
+        );
+        expect(printed, contains(_overLimitMessage(119)), reason: '$flag');
+      }
     });
 
     test('a composed limit reaches lint, and an explicit flag wins', () async {
@@ -807,6 +853,11 @@ void main() {
           '[entry.schema] invalid `slug`: 81 characters, over the limit of 80; '
           '--max-slug-length <n> reads a register with longer slugs\n',
         ),
+      );
+      expect(output.toString(), isNot(contains('slug.over-limit')));
+      expect(
+        DecisionLintRules.stopForceCheck,
+        isNot(contains(DecisionLintRules.slugOverLimit)),
       );
     });
 
@@ -906,6 +957,11 @@ void main() {
     });
   });
 }
+
+/// The message that counts one slug over [limit].
+String _overLimitMessage(int limit) =>
+    '1 slug(s) over the limit of $limit, read all the same: lint refuses them; '
+    "--max-slug-length <n> names a register's own limit";
 
 /// Writes an accepted entry dated 2026-11-05 governing `README.md`.
 void _writeLongEntry(String register, String slug) {

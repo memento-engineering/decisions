@@ -219,22 +219,23 @@ Fixture.
       expect(decoded['diagnostics'], isEmpty);
     });
 
-    test(
-      'without one, the default reports the slug and the limit that refused it',
-      () async {
-        expect(defaultMaxSlugLength, 80);
-        final decoded = await index();
-        expect(decoded['decisions'], isEmpty);
-        final diagnostics = (decoded['diagnostics'] as List<dynamic>)
-            .cast<Map<String, dynamic>>();
-        expect(diagnostics, hasLength(1));
-        expect(
-          diagnostics.single['message'],
-          'invalid `slug`: 120 characters, over the limit of 80; '
-          '--max-slug-length <n> reads a register with longer slugs',
-        );
-      },
-    );
+    test('without one, the default lists the long entry and counts it in one '
+        'diagnostic', () async {
+      expect(defaultMaxSlugLength, 80);
+      final decoded = await index();
+      final decisions = (decoded['decisions'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(decisions.map((decision) => decision['slug']), [longSlug]);
+      final diagnostics = (decoded['diagnostics'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single['ruleId'], 'slug.over-limit');
+      expect(
+        diagnostics.single['message'],
+        '1 slug(s) over the limit of 80, read all the same: lint refuses '
+        "them; --max-slug-length <n> names a register's own limit",
+      );
+    });
   });
 
   test('declares spec-1 read range and no writes', () {

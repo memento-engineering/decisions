@@ -167,6 +167,26 @@ void main() {
       expect(parseEntry(longFile, maxSlugLength: 160).slug, longSlug);
     });
 
+    test('no limit reads a slug of any length, and still refuses one that is '
+        'not kebab-case', () {
+      expect(parseEntry(longFile, maxSlugLength: null).slug, longSlug);
+      expect(
+        readRegister(longRegister, maxSlugLength: null).single.slug,
+        longSlug,
+      );
+
+      final notKebab = _writeLimitEntry(otherRegister, 'Not_Kebab');
+      final refused = throwsA(
+        isA<DecisionParseException>().having(
+          (error) => error.message,
+          'message',
+          'invalid `slug`',
+        ),
+      );
+      expect(() => parseEntry(notKebab, maxSlugLength: null), refused);
+      expect(() => readRegister(otherRegister, maxSlugLength: null), refused);
+    });
+
     test('readRegister applies the limit to every entry', () {
       expect(
         readRegister(longRegister, maxSlugLength: 160).map((e) => e.slug),
@@ -200,14 +220,18 @@ void main() {
         union.findRegister('long_repo')!.graph.entries.keys,
         contains(longSlug),
       );
-      expect(union.findRegister('other_repo')!.graph.entries, isEmpty);
-      expect(union.diagnostics, hasLength(1));
       expect(
-        union.diagnostics.single.message,
-        'invalid `slug`: 120 characters, over the limit of 80; '
-        '--max-slug-length <n> reads a register with longer slugs',
+        union.findRegister('other_repo')!.graph.entries.keys,
+        contains(longSlug),
       );
-      expect(union.diagnostics.single.file, contains('other_repo'));
+      final diagnostic = union.diagnostics.single;
+      expect(diagnostic.ruleId, DecisionLintRules.slugOverLimit);
+      expect(diagnostic.file, otherRegister);
+      expect(
+        diagnostic.message,
+        '1 slug(s) over the limit of 80, read all the same: lint refuses them; '
+        "--max-slug-length <n> names a register's own limit",
+      );
     });
 
     test('a roster reads a sibling under the limit its caller supplies', () {
