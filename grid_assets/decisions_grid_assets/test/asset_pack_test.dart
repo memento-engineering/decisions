@@ -442,6 +442,28 @@ void main() {
     expect(rubric, contains('structural contradiction'));
   });
 
+  test('decision-alignment reads the slug count as a complete union', () {
+    final rubric = File(
+      p.join(_generatedRubrics.path, 'decision-alignment.md'),
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(
+      rubric,
+      contains(
+        'One rule is the exception: `slug.over-limit` counts entries that were '
+        'read like any other, so alone it leaves the union complete. Report it '
+        'and grade as usual.',
+      ),
+    );
+    expect(
+      rubric,
+      contains(
+        'A lookup that fails, exits non-zero, or returns a diagnostic of any '
+        'rule but `slug.over-limit` is NOT an empty union.',
+      ),
+    );
+  });
+
   test('decision-alignment holds a cited entry to every clause the plan '
       'bears on', () {
     final rubric = File(
