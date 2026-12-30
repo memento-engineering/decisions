@@ -125,7 +125,7 @@ void main() {
     );
   });
 
-  test('keeps a clean roster decision when a sibling entry exceeds the 80-character cap', () {
+  test('keeps a clean roster decision when a sibling entry does not parse', () {
     final union = DecisionIndex.fromRegisterPaths([
       _sourceRegister,
       _malformedRegister,
@@ -165,12 +165,11 @@ void main() {
     expect(indexed.diagnostics.single.ruleId, DecisionLintRules.entrySchema);
     expect(
       indexed.diagnostics.single.message,
-      'invalid `slug`: 93 characters, over the limit of 80; '
-      '--max-slug-length <n> reads a register with longer slugs',
+      'unknown register keys: fixture-fault',
     );
   });
 
-  test('accepts the live 62-character slug and skips an over-80 sibling', () {
+  test('accepts the live 62-character slug and skips a sibling that does not parse', () {
     expect(_liveSlug.length, 62);
     expect(_malformedSlug.length, 93);
     final index = DecisionIndex.fromRegisterPaths([_malformedRegister]);

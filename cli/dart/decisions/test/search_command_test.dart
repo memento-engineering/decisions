@@ -191,6 +191,46 @@ void main() {
 
     tearDown(() => sandbox.deleteSync(recursive: true));
 
+    test('returns every readable entry and names the file with an unknown '
+        'register key', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      final broken = _write(register, 'broken-rule', unknownKey: 'odd-key');
+      final source = _write(
+        register,
+        'amending-rule',
+        title: 'Zebra crossings amend the long rule',
+        updates: 'broken-rule',
+      );
+      _write(register, 'clean-rule');
+
+      final result = await _runCli(['search', 'zebra'], [register]);
+
+      expect(result.code, 0);
+      expect(result.out, contains('alpha#amending-rule [accepted]'));
+      expect(result.out, contains('1 hit(s) across 1 register(s)'));
+      expect(const LineSplitter().convert(result.err), [
+        '$source: [edge.dangling-local] authored reference "broken-rule" '
+            'does not resolve: 2026-01-01-broken-rule.md holds it and does '
+            'not parse',
+        '$broken: [entry.schema] unknown register keys: odd-key',
+      ]);
+
+      // Lint also reports the fixture's unmatched surfaces, left out here.
+      final linted = const DecisionLintService()
+          .lint(registerPath: register, repoRoot: p.join(sandbox.path, 'alpha'))
+          .diagnostics
+          .where(
+            (item) => const {
+              DecisionLintRules.entrySchema,
+              DecisionLintRules.edgeDanglingLocal,
+            }.contains(item.ruleId),
+          );
+      expect(linted, hasLength(2));
+      for (final item in linted) {
+        expect(result.err, contains('[${item.ruleId}] ${item.message}\n'));
+      }
+    });
+
     test('finds the source entry and names the limit and the unparsed file', () async {
       expect(_overlongSlug, hasLength(81));
       final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
@@ -345,6 +385,7 @@ String _write(
   int spec = 1,
   String? updates,
   String? legacyId,
+  String? unknownKey,
 }) {
   final file = File(p.join(register, '2026-01-01-$slug.md'))
     ..createSync(recursive: true)
@@ -362,7 +403,7 @@ register:
   obsoleted-by: null
   updated-by: []
   bead: null
-  legacy-id: ${legacyId ?? 'null'}
+  legacy-id: ${legacyId ?? 'null'}${unknownKey == null ? '' : '\n  $unknownKey: true'}
 ---
 
 # ${title ?? slug}
