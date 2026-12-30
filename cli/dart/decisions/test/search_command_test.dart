@@ -191,15 +191,15 @@ void main() {
 
     tearDown(() => sandbox.deleteSync(recursive: true));
 
-    test('finds the source entry and names the limit and the unparsed file', () async {
-      expect(_overlongSlug, hasLength(81));
+    test('returns every readable entry and names the file with an unknown '
+        'register key', () async {
       final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
-      final overlong = _write(register, _overlongSlug);
+      final broken = _write(register, 'broken-rule', unknownKey: 'odd-key');
       final source = _write(
         register,
         'amending-rule',
         title: 'Zebra crossings amend the long rule',
-        updates: _overlongSlug,
+        updates: 'broken-rule',
       );
       _write(register, 'clean-rule');
 
@@ -208,15 +208,11 @@ void main() {
       expect(result.code, 0);
       expect(result.out, contains('alpha#amending-rule [accepted]'));
       expect(result.out, contains('1 hit(s) across 1 register(s)'));
-      expect(result.out, isNot(contains('[entry.schema]')));
-      expect(result.out, isNot(contains('[edge.dangling-local]')));
       expect(const LineSplitter().convert(result.err), [
-        '$overlong: [entry.schema] invalid `slug`: '
-            '81 characters, over the limit of 80; '
-            '--max-slug-length <n> reads a register with longer slugs',
-        '$source: [edge.dangling-local] authored reference "$_overlongSlug" '
-            'does not resolve: 2026-01-01-$_overlongSlug.md holds it and does '
+        '$source: [edge.dangling-local] authored reference "broken-rule" '
+            'does not resolve: 2026-01-01-broken-rule.md holds it and does '
             'not parse',
+        '$broken: [entry.schema] unknown register keys: odd-key',
       ]);
 
       // Lint also reports the fixture's unmatched surfaces, left out here.
@@ -233,6 +229,34 @@ void main() {
       for (final item in linted) {
         expect(result.err, contains('[${item.ruleId}] ${item.message}\n'));
       }
+    });
+  });
+
+  group('search over a register with a slug over the limit', () {
+    late Directory sandbox;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('decisions-search-');
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    test('finds the entry and counts the slug once on stderr', () async {
+      expect(_overlongSlug, hasLength(81));
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      _write(register, _overlongSlug, title: 'Zebra crossings');
+      _write(register, 'amending-rule', updates: _overlongSlug);
+
+      final result = await _runCli(['search', 'zebra'], [register]);
+
+      expect(result.code, 0);
+      expect(result.out, contains('alpha#$_overlongSlug [accepted]'));
+      expect(result.out, contains('1 hit(s) across 1 register(s)'));
+      expect(const LineSplitter().convert(result.err), [
+        '$register: [slug.over-limit] 1 slug(s) over the limit of 80, read '
+            'all the same: lint refuses them; --max-slug-length <n> names a '
+            "register's own limit",
+      ]);
     });
   });
 
@@ -287,6 +311,13 @@ void main() {
 
     expect(result.code, 0);
     expect(result.err, isEmpty);
+    expect(
+      result.out.replaceAll(RegExp(r'\s+'), ' '),
+      contains(
+        'An entry whose slug is over the limit is read, and counted in one '
+        'diagnostic.',
+      ),
+    );
     expect(
       result.out.replaceAll(RegExp(r'\s+'), ' '),
       contains(
@@ -345,13 +376,15 @@ String _write(
   int spec = 1,
   String? updates,
   String? legacyId,
+  String? unknownKey,
+  String date = '2026-01-01',
 }) {
-  final file = File(p.join(register, '2026-01-01-$slug.md'))
+  final file = File(p.join(register, '$date-$slug.md'))
     ..createSync(recursive: true)
     ..writeAsStringSync('''
 ---
 status: accepted
-date: 2026-01-01
+date: $date
 decision-makers: [fixture]
 register:
   spec: $spec
@@ -362,7 +395,7 @@ register:
   obsoleted-by: null
   updated-by: []
   bead: null
-  legacy-id: ${legacyId ?? 'null'}
+  legacy-id: ${legacyId ?? 'null'}${unknownKey == null ? '' : '\n  $unknownKey: true'}
 ---
 
 # ${title ?? slug}
@@ -388,6 +421,12 @@ final _unreadable = <String, _Unreadable Function(String sandbox)>{
       registers: [register],
       names: [file, 'unsupported decision spec 2'],
     );
+  },
+  'a slug over the limit in two files': (sandbox) {
+    final register = p.join(sandbox, 'alpha', 'docs', 'decisions');
+    _write(register, _overlongSlug);
+    _write(register, _overlongSlug, date: '2026-01-02');
+    return (registers: [register], names: ['duplicate slug "$_overlongSlug"']);
   },
   'a missing directory': (sandbox) {
     final register = p.join(sandbox, 'alpha', 'docs', 'decisions');

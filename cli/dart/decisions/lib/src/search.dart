@@ -137,8 +137,9 @@ final class DecisionSearchResult {
   /// Matching decisions in origin-register/slug order.
   final List<DecisionSearchHit> hits;
 
-  /// Entries omitted because they could not be parsed, and local edges that do
-  /// not resolve, whose source entries are still searched.
+  /// Entries omitted because they could not be parsed, local edges that do not
+  /// resolve, whose source entries are still searched, and each register's
+  /// count of slugs over its limit, whose entries are searched too.
   final List<DecisionLintDiagnostic> diagnostics;
 }
 
@@ -153,9 +154,10 @@ final class DecisionSearchService {
   /// whitespace; a decision matches when any term is a case-insensitive
   /// substring of its title, slug, or body, in that field precedence.
   ///
-  /// [registerPaths] are read under each register's limit in [slugLimits]. A
-  /// supplied [union] was already read under its caller's limits, so
-  /// [slugLimits] does not apply to it.
+  /// No slug limit leaves an entry of [registerPaths] out: each register's
+  /// limit in [slugLimits] only decides which slugs are counted. A supplied
+  /// [union] was already counted under its caller's limits, so [slugLimits]
+  /// does not apply to it.
   DecisionSearchResult search({
     required String query,
     DecisionRegisterUnion? union,

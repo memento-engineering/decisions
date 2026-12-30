@@ -185,11 +185,12 @@ String? decisionFileSlug(String path) =>
 /// before. When supplied, each [DecisionParseException] is reported and the
 /// remaining files are parsed.
 ///
-/// Every file is parsed under [maxSlugLength], the register's slug limit.
+/// Every file is parsed under [maxSlugLength], the register's slug limit. Null
+/// applies no limit, so a slug of any length is read.
 List<DecisionEntry> readRegister(
   String directory, {
   void Function(DecisionParseException error)? onParseError,
-  int maxSlugLength = defaultMaxSlugLength,
+  int? maxSlugLength = defaultMaxSlugLength,
 }) {
   final dir = Directory(directory);
   if (!dir.existsSync()) {
@@ -221,10 +222,11 @@ List<DecisionEntry> readRegister(
 /// that is not lowercase kebab-case is refused first, whatever its length. A
 /// kebab-case one longer than [maxSlugLength], the register's slug limit, is
 /// refused with its length, the limit that applied and the option that raises
-/// it.
+/// it. A null [maxSlugLength] applies no limit: only the kebab-case test
+/// remains.
 DecisionEntry parseEntry(
   String file, {
-  int maxSlugLength = defaultMaxSlugLength,
+  int? maxSlugLength = defaultMaxSlugLength,
 }) {
   final text = File(file).readAsStringSync();
   final match = RegExp(
@@ -288,7 +290,7 @@ DecisionEntry parseEntry(
   if (!isDecisionSlug(slug)) {
     throw DecisionParseException(file, 'invalid `slug`');
   }
-  if (slug.length > maxSlugLength) {
+  if (maxSlugLength != null && slug.length > maxSlugLength) {
     throw DecisionParseException(
       file,
       'invalid `slug`: ${slug.length} characters, over the limit of '

@@ -17,7 +17,8 @@ register:
   updates:
     - "a-registers-slug-limit-is-a-caller-setting-80-by-default"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - index-and-search-never-leave-an-entry-out-for-the-length-of-its-slug
   bead: "dec-s4s"
   legacy-id: null
 ---

@@ -20,8 +20,9 @@ final class DocketCommand extends Command<int> {
   ///
   /// The register is checked by [_linter] when one is supplied. Without
   /// `--roster`, [_registerPaths] is invoked at run time for the sibling
-  /// registers. Every register is read under its limit in [_slugLimits] unless
-  /// `--max-slug-length` names one for the run.
+  /// registers. Lint and the roster apply each register's limit in
+  /// [_slugLimits], unless `--max-slug-length` names one for the run; the
+  /// union the docket reads leaves no entry out for it.
   DocketCommand({
     required this._registerPaths,
     this._linter,

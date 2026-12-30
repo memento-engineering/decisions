@@ -520,25 +520,14 @@ ${title == null ? '' : '# $title\n\n'}$body
       expect(matches.unparsed, isEmpty);
     });
 
-    test('a slug over the limit says its length, the limit and the option, '
-        'and is compared under a limit that allows it', () {
+    test('a slug over the limit is compared, and is not one of them', () {
       final slug = 'a' * 81;
       entry(slug, surfaces: ['lib/a.dart']);
 
-      final refused = match(surfaces: ['lib/a.dart']);
-      expect(refused.bySurface, isEmpty);
-      expect(
-        refused.unparsed.single.message,
-        'invalid `slug`: 81 characters, over the limit of 80; '
-        '--max-slug-length <n> reads a register with longer slugs',
-      );
+      final matches = match(surfaces: ['lib/a.dart']);
 
-      final allowed = match(
-        surfaces: ['lib/a.dart'],
-        slugLimits: const DecisionSlugLimits(byRegister: {'alpha': 81}),
-      );
-      expect(handles(allowed.bySurface), ['alpha#$slug']);
-      expect(allowed.unparsed, isEmpty);
+      expect(handles(matches.bySurface), ['alpha#$slug']);
+      expect(matches.unparsed, isEmpty);
     });
   });
 

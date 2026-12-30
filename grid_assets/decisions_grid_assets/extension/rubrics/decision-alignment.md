@@ -39,6 +39,8 @@ the local one. A non-empty `diagnostics` array marks an incomplete union even
 when the command exits zero: report every diagnostic's `file`, `ruleId`, and
 `message`, continue to account for the well-formed decisions returned, and
 never treat an empty `decisions` array as proof that no decision governs.
+One rule is the exception: `slug.over-limit` counts entries that were read like
+any other, so alone it leaves the union complete. Report it and grade as usual.
 
 For each returned record, read the selected entry under its `originPath`, which
 is a `docs/decisions/` directory, by matching the returned `slug`:
@@ -52,9 +54,10 @@ keyword search for additional candidates. Read every resolved entry, quote the
 load-bearing clause, and record the queried surface paths in the rationale so a
 claim that no decision applies is verifiable.
 
-A lookup that fails, exits non-zero, or returns a non-empty `diagnostics` array
-is NOT an empty union. Report the failure or per-entry diagnostics verbatim and
-never grade the lane clean on a crashed or incomplete lookup.
+A lookup that fails, exits non-zero, or returns a diagnostic of any rule but
+`slug.over-limit` is NOT an empty union. Report the failure or per-entry
+diagnostics verbatim and never grade the lane clean on a crashed or incomplete
+lookup.
 
 ## Reading each cited entry whole
 

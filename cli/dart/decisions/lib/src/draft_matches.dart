@@ -131,8 +131,9 @@ String? _originRegisterOrNull(String path) {
 /// qualified, is the same text as a drafted one, or governs a concrete path a
 /// drafted one stands for. Otherwise it covers the draft by title when the
 /// two share enough words. The registers are read as `decisions search` reads
-/// them, each under its limit in [slugLimits], and the reader's exceptions
-/// pass to the caller.
+/// them, so no slug limit leaves an entry out: each register's limit in
+/// [slugLimits] only decides which slugs the union counts. The reader's
+/// exceptions pass to the caller.
 DecisionDraftMatches matchDraft({
   required DecisionDraft draft,
   required String originRegister,

@@ -37,6 +37,12 @@ abstract final class DecisionLintRules {
   static const surfaceUnmatched = 'surface.unmatched';
   static const specUnsupported = 'spec.unsupported';
 
+  /// Slugs over a register's limit that were read all the same.
+  ///
+  /// Only the register union gives it. Lint reports such a slug as
+  /// [entrySchema], so this rule is not in [stopForceCheck].
+  static const slugOverLimit = 'slug.over-limit';
+
   /// The rules whose findings leave the register without a sound graph.
   ///
   /// One such finding stops lint before it derives force or looks for a cycle.
@@ -101,6 +107,20 @@ final class DecisionLintDiagnostic {
       message: 'authored reference "$reference" does not resolve$cause',
     );
   }
+
+  /// Creates the one diagnostic a read with no slug limit gives for the
+  /// register at [registerPath], when [count] of its slugs are over [limit].
+  factory DecisionLintDiagnostic.slugsOverLimit({
+    required String registerPath,
+    required int count,
+    required int limit,
+  }) => DecisionLintDiagnostic(
+    ruleId: DecisionLintRules.slugOverLimit,
+    file: registerPath,
+    message:
+        '$count slug(s) over the limit of $limit, read all the same: lint '
+        "refuses them; --max-slug-length <n> names a register's own limit",
+  );
 
   /// Orders diagnostics deterministically by file, rule id, then message.
   static int compare(

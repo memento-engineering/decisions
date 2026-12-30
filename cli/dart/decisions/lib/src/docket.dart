@@ -280,8 +280,9 @@ final class DecisionDocketResult {
 /// It writes nothing, proposes no disposition and holds no text of an entry's
 /// body.
 final class DecisionDocketService {
-  /// Creates a service that reads other registers through [_roster] and every
-  /// register under its limit in [_slugLimits].
+  /// Creates a service that reads other registers through [_roster] and lints
+  /// every register under its limit in [_slugLimits]. The union it reads the
+  /// register through leaves no entry out for that limit.
   ///
   /// The register is checked by [_linter] when one is supplied, and otherwise
   /// by a linter over the same roster and limits. A supplied linter must report

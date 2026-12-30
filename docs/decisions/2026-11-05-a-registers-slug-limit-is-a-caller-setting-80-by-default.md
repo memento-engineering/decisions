@@ -23,6 +23,7 @@ register:
   obsoleted-by: null
   updated-by:
     - an-over-long-slug-is-reported-with-the-limit-that-refused-it
+    - index-and-search-never-leave-an-entry-out-for-the-length-of-its-slug
   bead: null
   legacy-id: null
 ---
