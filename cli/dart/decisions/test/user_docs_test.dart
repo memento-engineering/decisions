@@ -178,6 +178,62 @@ void main() {
     expect(spec, contains('unless the register sets another'));
   });
 
+  test('SPEC.md and the register name the four reads that apply no slug '
+      'limit', () {
+    const slug =
+        'index-and-search-never-leave-an-entry-out-for-the-length-of-its-slug';
+    const amended = [
+      'an-over-long-slug-is-reported-with-the-limit-that-refused-it',
+      'a-registers-slug-limit-is-a-caller-setting-80-by-default',
+    ];
+    final spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();
+    final identity = _folded(_section(spec, 'Location and identity'));
+    for (final sentence in [
+      'Four reads apply no limit: `decisions index`, `decisions search`, the '
+          'comparison `decisions new` prints, and the register union '
+          '`decisions docket` reads.',
+      'Where the limit applies, an entry whose slug exceeds it is malformed.',
+      'Where it does not, the entry is read like any other, and `decisions '
+          'index` and `decisions search` count such entries in one diagnostic '
+          'a register.',
+      'No slug is ever truncated.',
+    ]) {
+      expect(identity, contains(sentence));
+    }
+
+    final entries = {
+      for (final entry in readRegister(p.join(_repoRoot, 'docs', 'decisions')))
+        entry.slug: entry,
+    };
+    final ruling = entries[slug]!;
+    expect(p.basename(ruling.file), '2026-12-29-$slug.md');
+    expect(ruling.status, 'accepted');
+    expect(ruling.updates, unorderedEquals(amended));
+    for (final target in amended) {
+      expect(entries[target]!.status, 'accepted', reason: target);
+      expect(entries[target]!.cachedUpdatedBy, contains(slug), reason: target);
+    }
+    final body = _folded(ruling.body);
+    expect(
+      body,
+      contains(
+        '**`decisions index`, `decisions search`, the comparison `decisions '
+        'new` prints and the register union `decisions docket` reads never '
+        'leave an entry out for the length of its slug.**',
+      ),
+    );
+    expect(
+      body,
+      contains(
+        '`decisions clauses` and `decisions render` still refuse a register '
+        'with an over-long slug.',
+      ),
+    );
+    for (final text in [_folded(spec), body]) {
+      expect(text, isNot(contains('every verb that looks entries up')));
+    }
+  });
+
   test('SPEC.md requires surfaces to resolve only on an entry in force, '
       'at spec 1', () {
     final spec = File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync();

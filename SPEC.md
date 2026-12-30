@@ -33,7 +33,11 @@ register sets another. The limit is a setting the register's caller supplies to 
 through an option on the command line or through the station that composes the verbs. No file in
 the register states it, so a register still reads by grep. Every read and write of a register
 applies the one limit its caller supplies for it, and a cross-register read applies each sibling's
-own. An entry whose slug exceeds the limit is reported as malformed, never truncated.
+own. Four reads apply no limit: `decisions index`, `decisions search`, the comparison
+`decisions new` prints, and the register union `decisions docket` reads. Where the limit applies, an
+entry whose slug exceeds it is malformed. Where it does not, the entry is read like any other, and
+`decisions index` and `decisions search` count such entries in one diagnostic a register. No slug is
+ever truncated.
 
 Entries carry no sequence number. Under binding-on-write, agents record concurrently from separate
 worktrees of the same repo; two sessions allocating the next integer produce two files that merge
