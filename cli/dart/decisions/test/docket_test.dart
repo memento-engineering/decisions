@@ -690,6 +690,13 @@ void main() {
             _writeEntry(register, date: '2026-01-02', slug: 'twin');
           },
         ),
+        'a slug over the limit in two files': (
+          'duplicate slug "${'a' * 81}"',
+          (register) {
+            _writeEntry(register, date: '2026-01-01', slug: 'a' * 81);
+            _writeEntry(register, date: '2026-01-02', slug: 'a' * 81);
+          },
+        ),
         'a duplicate reference': (
           'A1',
           (register) {
@@ -792,6 +799,18 @@ void main() {
       expect(await docket(), 0);
       expect(output.toString(), contains('[entry.schema] invalid `slug`'));
       expect(output.toString(), contains('candidates: unavailable ('));
+      expect(
+        output.toString(),
+        contains('\n- 1 contradiction: 1 (fires at 1), fired\n'),
+      );
+      for (final title in [
+        '- 2 pending force request',
+        'pending force requests',
+      ]) {
+        expect(output.toString(), contains('\n$title: unavailable ('));
+      }
+      expect(output.toString(), isNot(contains('slug.over-limit')));
+      output.clear();
 
       expect(await docket(['--max-slug-length', '81']), 0);
       expect(output.toString(), startsWith('docket docs/decisions: not due\n'));

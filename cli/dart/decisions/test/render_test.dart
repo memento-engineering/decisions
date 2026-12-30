@@ -172,6 +172,26 @@ void main() {
       expect(err.toString(), isEmpty);
     });
 
+    test('a slug over the limit is a refusal and writes no view', () async {
+      final register = p.join(sandbox.path, 'alpha', 'docs', 'decisions');
+      Directory(register).createSync(recursive: true);
+      _writeTemporaryEntry(register, 'a' * 81);
+      final output = p.join(sandbox.path, 'views');
+      final out = StringBuffer();
+      final err = StringBuffer();
+
+      final code = await _run(
+        ['render', register, '--template', _templateFile, '--output', output],
+        out,
+        err,
+      );
+
+      expect(code, 1);
+      expect(err.toString(), contains('81 characters, over the limit of 80'));
+      expect(out.toString(), isEmpty);
+      expect(Directory(output).existsSync(), isFalse);
+    });
+
     test('missing --template is a usage error', () async {
       final output = p.join(sandbox.path, 'views');
       final out = StringBuffer();
@@ -371,8 +391,8 @@ List<DecisionView> _expectAnchorsEveryBinding(String register, String output) {
 const _temporarySlug = 'a-temporary-entry-with-no-bead-and-no-edge';
 
 /// Writes an accepted entry with no bead and no edge into [register].
-void _writeTemporaryEntry(String register) {
-  File(p.join(register, '2026-11-09-$_temporarySlug.md')).writeAsStringSync('''
+void _writeTemporaryEntry(String register, [String slug = _temporarySlug]) {
+  File(p.join(register, '2026-11-09-$slug.md')).writeAsStringSync('''
 ---
 status: accepted
 date: 2026-11-09
@@ -381,7 +401,7 @@ consulted: []
 informed: []
 register:
   spec: 1
-  slug: "$_temporarySlug"
+  slug: "$slug"
   surfaces:
     - "README.md"
   obsoletes: []
@@ -392,7 +412,7 @@ register:
   legacy-id: null
 ---
 
-# $_temporarySlug
+# $slug
 
 ## Decision Outcome
 
