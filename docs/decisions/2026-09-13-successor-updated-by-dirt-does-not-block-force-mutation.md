@@ -15,7 +15,8 @@ register:
   updates:
     - force-mutations-scope-cleanliness-to-touched-entries
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - an-entry-leaves-force-with-nothing-owed-on-it
   bead: dec-o67
   legacy-id: null
 ---

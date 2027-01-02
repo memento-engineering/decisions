@@ -13,6 +13,10 @@ Added:
 
 Fixed:
 
+- An entry that one entry amends and another replaces, with neither edge cached, can be settled.
+  `obsolete` and `vacate` write the target's whole `updated-by`, `update` leaves a pending
+  replacement pending, `vacate` refuses an entry a replacement is pending on, and `docket` prints no
+  `update` command beside a pending `obsolete`.
 - `decisions index` and `decisions search` list an entry whose slug is over the limit, and
   `decisions new` compares a draft with it, where each dropped it before. `index` and `search` count
   such slugs in one `slug.over-limit` diagnostic a register, and `lint` still refuses each. Two
@@ -21,6 +25,10 @@ Fixed:
 
 Changed:
 
+- `DecisionMutator.update` returns a `bool`: true when it wrote, false when the retired target's
+  `updated-by` already named the successor.
+- `decisions clauses` lists pending amendments too, and the `ratify` guide covers them in a
+  consolidation without counting them.
 - The `ratify` guide computes a docket with `decisions docket --json`, adds the caller's citation
   ledger, and keeps only what needs judgement. The signals, thresholds and rulings of a docket are
   unchanged.
