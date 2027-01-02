@@ -103,6 +103,7 @@ final class DecisionDocketResult {
     required Iterable<DecisionDocketSignal> signals,
     required this.lensUnavailable,
     required Iterable<DecisionLintDiagnostic> contradictions,
+    required this.exemptedSurfaces,
     required this.forceRequests,
     required this.candidates,
     required Iterable<DecisionRetiredBody> retiredBodies,
@@ -113,7 +114,7 @@ final class DecisionDocketResult {
        retiredBodies = List<DecisionRetiredBody>.unmodifiable(retiredBodies);
 
   /// Independent version of the JSON output.
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   /// The register, as lint displays it.
   final String register;
@@ -130,6 +131,10 @@ final class DecisionDocketResult {
 
   /// The findings signal 1 counts, one row each.
   final List<DecisionLintDiagnostic> contradictions;
+
+  /// How many unmatched roster-wide surfaces lint reported. No single checkout
+  /// can resolve them, so they fire nothing and take no row.
+  final int exemptedSurfaces;
 
   /// The force requests signal 2 counts, one row each.
   final DecisionDocketAnswer<List<DecisionForceRequest>> forceRequests;
@@ -170,6 +175,7 @@ final class DecisionDocketResult {
         },
     ],
     'contradictions': [for (final finding in contradictions) finding.toJson()],
+    'exemptedSurfaces': exemptedSurfaces,
     'forceRequests': _rowsJson(
       forceRequests,
       (row) => {
@@ -211,6 +217,8 @@ final class DecisionDocketResult {
     'contradictions: ${contradictions.length}',
     for (final finding in contradictions)
       '- ${finding.file}: [${finding.ruleId}] ${finding.message}',
+    if (exemptedSurfaces > 0)
+      'roster-wide surfaces exempted (no row): $exemptedSurfaces',
     ..._rowsText(
       'pending force requests',
       forceRequests,
@@ -357,6 +365,7 @@ final class DecisionDocketService {
     };
     final contradictions = <DecisionLintDiagnostic>[];
     final retiredBodies = <DecisionRetiredBody>[];
+    var exemptedSurfaces = 0;
     for (final finding in lint.diagnostics) {
       final file = p.basename(finding.file);
       if (finding.ruleId == DecisionLintRules.retiredBodyPresent) {
@@ -364,6 +373,8 @@ final class DecisionDocketService {
           file: finding.file,
           command: decisionPruneCommand(entryByFile[file]!),
         ));
+      } else if (isRosterWideSurfaceUnmatched(finding)) {
+        exemptedSurfaces++;
       } else if (!pending.any((edge) => edge.explains(finding.ruleId, file))) {
         contradictions.add(finding);
       }
@@ -405,6 +416,7 @@ final class DecisionDocketService {
       signals: signals,
       lensUnavailable: _noLedger,
       contradictions: contradictions,
+      exemptedSurfaces: exemptedSurfaces,
       forceRequests: forceUnchecked == null
           ? DecisionDocketMeasured([
               for (final edge in pending)
