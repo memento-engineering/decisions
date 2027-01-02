@@ -282,6 +282,31 @@ void main() {
       expect(result.contradictions, isEmpty);
     });
 
+    test('a replacement whose register name holds a # is not binding, and the '
+        'docket still reads', () {
+      final sharp = p.join(sandbox.path, 'c#', 'docs', 'decisions');
+      Directory(sharp).createSync(recursive: true);
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'amendment',
+        updates: ['rule'],
+      );
+      _writeEntry(
+        sharp,
+        date: '2026-01-03',
+        slug: 'far',
+        obsoletes: ['alpha#rule'],
+      );
+
+      final result = read(roster: [sharp]);
+      expect(
+        [for (final row in rowsOf(result.forceRequests)) row.author],
+        ['c##far', 'amendment'],
+      );
+    });
+
     test('an edge authored in a sibling register is a request here', () {
       _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
       _writeEntry(

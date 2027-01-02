@@ -1131,8 +1131,6 @@ final class DecisionPruneService {
   }
 }
 
-/// One resolved force operation: its target, its successor, and the caches the
-/// register must carry once the operation lands.
 /// A target entry, with the register it was read from.
 typedef _TargetRead = ({
   String originRegister,
@@ -1140,6 +1138,8 @@ typedef _TargetRead = ({
   DecisionEntry target,
 });
 
+/// One resolved force operation: its target, its successor, and the caches the
+/// register must carry once the operation lands.
 final class _ForceContext {
   _ForceContext({
     required DecisionRoster roster,

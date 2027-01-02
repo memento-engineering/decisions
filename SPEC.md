@@ -325,8 +325,9 @@ Cells are plain text, with no code span around a name, and a pipe inside a cell 
 
 **The check.** `decisions obsolete <target> --by <successor>` checks the map when the successor
 holds one. The checked set is the target and every entry in force that amends it, the successor
-excepted, whether or not the target's `updated-by` names the amendment yet. The verb refuses, exiting `1` and having written nothing, unless the
-map has exactly one row for every clause of every entry in that set. It names each problem:
+excepted, whether or not the target's `updated-by` names the amendment yet. The verb refuses,
+exiting `1` and having written nothing, unless the map has exactly one row for every clause of every
+entry in that set. It names each problem:
 
 - a clause that is missing or repeated;
 - a clause that its source does not hold;

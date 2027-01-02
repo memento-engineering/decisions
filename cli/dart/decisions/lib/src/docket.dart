@@ -472,16 +472,17 @@ final class DecisionDocketService {
   }
 
   /// Whether [author], a slug of [register] or a `<repo>#<slug>` of the
-  /// roster, is binding in the register that holds it.
+  /// roster, is binding in the register that holds it. One that resolves to no
+  /// register is not: a register is named after its directory, which may hold
+  /// a `#`.
   bool _isBinding(DecisionRegisterSnapshot register, String author) {
     if (!DecisionReference.isQualified(author)) {
       return register.graph.isBinding(author);
     }
-    final reference = DecisionReference.parse(author)!;
-    return _roster
-        .findRegister(reference.register)!
-        .graph
-        .isBinding(reference.reference);
+    final reference = DecisionReference.parse(author);
+    if (reference == null) return false;
+    final holder = _roster.findRegister(reference.register);
+    return holder != null && holder.graph.isBinding(reference.reference);
   }
 
   /// The last docket and the count of entries dated after it, from file names

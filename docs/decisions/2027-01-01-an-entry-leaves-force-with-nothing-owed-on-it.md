@@ -50,8 +50,8 @@ another.**
    who replaces it.
 3. **An amendment does not wait for a replacement.** Recording one leaves the pending replacement
    for the operation that settles it. Every other finding on the target still refuses.
-4. **A cached name that no authored edge explains is never overwritten.** It may be the only trace of
-   a lost edge, so a retirement refuses on it.
+4. **A retirement never overwrites a cached name that no authored edge explains.** The name may be
+   the only trace of a lost edge, so the retirement is refused.
 5. **A retirement accounts for the amendments it settles.** Where a successor owes an account of
    clauses, a pending amendment is in it like any other.
 6. **A docket asks for the replacement alone.** While a replacement in force is pending, the

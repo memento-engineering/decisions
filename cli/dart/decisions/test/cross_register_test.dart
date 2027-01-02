@@ -243,6 +243,55 @@ void main() {
       );
     });
 
+    test('vacate refuses an entry a sibling register replaces', () {
+      final target = _writeEntry(register, slug: 'x');
+      final before = target.readAsBytesSync();
+      final roster = rosterOfBravo([
+        _foreignEntry(slug: 'y', obsoletes: const ['alpha#x']),
+      ]);
+
+      expect(
+        () =>
+            DecisionMutationService(
+              roster: roster,
+              committedText: const WorkingTreeText(),
+            ).vacate(
+              registerPath: register.path,
+              repoRoot: p.join(sandbox.path, 'alpha'),
+              target: 'x',
+              successor: 'bravo#y',
+            ),
+        throwsA(
+          isA<DecisionMutationException>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('"bravo#y"'), contains('"decisions obsolete"')),
+          ),
+        ),
+      );
+      expect(target.readAsBytesSync(), orderedEquals(before));
+    });
+
+    test('update leaves a replacement of a sibling register pending', () {
+      final target = _writeEntry(register, slug: 'x');
+      _writeEntry(register, slug: 'local', updates: const ['x'], day: 2);
+      final roster = rosterOfBravo([
+        _foreignEntry(slug: 'y', obsoletes: const ['alpha#x']),
+      ]);
+
+      DecisionMutationService(roster: roster).update(
+        registerPath: register.path,
+        repoRoot: p.join(sandbox.path, 'alpha'),
+        target: 'x',
+        successor: 'local',
+      );
+
+      final changed = parseEntry(target.path);
+      expect(changed.status, 'accepted');
+      expect(changed.cachedObsoletedBy, isNull);
+      expect(changed.cachedUpdatedBy, ['local']);
+    });
+
     test('vacate accepts a qualified successor', () {
       final target = _writeEntry(register, slug: 'x');
       final roster = rosterOfBravo([_foreignEntry(slug: 'y')]);

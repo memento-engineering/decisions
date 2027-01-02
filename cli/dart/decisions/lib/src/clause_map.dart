@@ -53,10 +53,10 @@ final class DecisionClauseSource {
 ///
 /// `sources` holds [target], then each entry that [amendments], or its cached
 /// `updated-by` when none are given, names whose status is in force, in that
-/// order and without repeats. [successor] is left out when given. A reference with no register, or with
-/// [originRegister], is looked up in [graph], and any other through [roster].
-/// `unresolved` holds each such reference that names no entry there, as it is
-/// spelled.
+/// order and without repeats. [successor] is left out when given. A reference
+/// with no register, or with [originRegister], is looked up in [graph], and any
+/// other through [roster]. `unresolved` holds each such reference that names no
+/// entry there, as it is spelled.
 ///
 /// Force is read from the status, not the authored edges: a successor that
 /// already authors an `obsoletes` edge to an amendment has not retired it.
