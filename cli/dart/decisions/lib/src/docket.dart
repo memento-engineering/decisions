@@ -472,17 +472,27 @@ final class DecisionDocketService {
   }
 
   /// Whether [author], a slug of [register] or a `<repo>#<slug>` of the
-  /// roster, is binding in the register that holds it. One that resolves to no
-  /// register is not: a register is named after its directory, which may hold
-  /// a `#`.
+  /// roster, is binding in the register that holds it. One whose force cannot
+  /// be derived is not: its status may be unsupported, and a register is named
+  /// after its directory, which may hold a `#`, so that [author] resolves to no
+  /// register or to another one. Lint reports what is wrong with an entry, so
+  /// the docket still reads.
   bool _isBinding(DecisionRegisterSnapshot register, String author) {
-    if (!DecisionReference.isQualified(author)) {
-      return register.graph.isBinding(author);
+    var graph = register.graph;
+    var slug = author;
+    if (DecisionReference.isQualified(author)) {
+      final reference = DecisionReference.parse(author);
+      if (reference == null) return false;
+      final holder = _roster.findRegister(reference.register);
+      if (holder == null) return false;
+      graph = holder.graph;
+      slug = reference.reference;
     }
-    final reference = DecisionReference.parse(author);
-    if (reference == null) return false;
-    final holder = _roster.findRegister(reference.register);
-    return holder != null && holder.graph.isBinding(reference.reference);
+    try {
+      return graph.isBinding(slug);
+    } on DecisionGraphException {
+      return false;
+    }
   }
 
   /// The last docket and the count of entries dated after it, from file names

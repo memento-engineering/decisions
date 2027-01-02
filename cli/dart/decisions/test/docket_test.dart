@@ -307,6 +307,86 @@ void main() {
       );
     });
 
+    test('a replacement whose status is proposed is not binding, and the '
+        'docket still reads', () {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'amendment',
+        updates: ['rule'],
+      );
+      _writeEntry(
+        alpha,
+        date: '2026-01-03',
+        slug: 'next',
+        status: 'proposed',
+        obsoletes: ['rule'],
+      );
+
+      final result = read();
+      expect(result.fires, isTrue);
+      expect([
+        for (final finding in result.contradictions) finding.ruleId,
+      ], contains('status.proposed'));
+      expect(
+        [for (final row in rowsOf(result.forceRequests)) row.author],
+        ['next', 'amendment'],
+      );
+    });
+
+    test('a proposed replacement in a sibling register is not binding, and '
+        'the docket still reads', () {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'amendment',
+        updates: ['rule'],
+      );
+      _writeEntry(
+        bravo,
+        date: '2026-01-03',
+        slug: 'far',
+        status: 'proposed',
+        obsoletes: ['alpha#rule'],
+      );
+
+      final result = read(roster: [bravo]);
+      expect(
+        [for (final row in rowsOf(result.forceRequests)) row.author],
+        ['bravo#far', 'amendment'],
+      );
+    });
+
+    test('a replacement whose reference reads as an unknown entry of another '
+        'register is not binding, and the docket still reads', () {
+      final plain = p.join(sandbox.path, 'c', 'docs', 'decisions');
+      final sharp = p.join(sandbox.path, 'c#', 'docs', 'decisions');
+      for (final register in [plain, sharp]) {
+        Directory(register).createSync(recursive: true);
+      }
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'amendment',
+        updates: ['rule'],
+      );
+      _writeEntry(
+        sharp,
+        date: '2026-01-03',
+        slug: 'far',
+        obsoletes: ['alpha#rule'],
+      );
+
+      final result = read(roster: [plain, sharp]);
+      expect(
+        [for (final row in rowsOf(result.forceRequests)) row.author],
+        ['c##far', 'amendment'],
+      );
+    });
+
     test('an edge authored in a sibling register is a request here', () {
       _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
       _writeEntry(
