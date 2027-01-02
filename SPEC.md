@@ -177,6 +177,28 @@ prose.
 Following the IETF here in one more respect — publishing a successor and changing the
 predecessor's status are **separate deliberate acts**, not one automatic cascade.
 
+### What a force verb writes
+
+A force verb writes the cache of its target, and of no other entry:
+
+| verb | written on the target |
+|---|---|
+| `update` | `updated-by` |
+| `obsolete` | `status`, `obsoleted-by`, `updated-by` |
+| `vacate` | `status`, `updated-by` |
+
+`obsolete` and `vacate` take the target out of force, so each writes the whole `updated-by`, pending
+amendments included, and nothing is owed on the entry afterwards. Both refuse when the cached
+`updated-by` names an entry with no `updates` edge to the target, and do not overwrite it.
+
+`vacate` also refuses while any entry authors an `obsoletes` edge to the target, whichever
+successor it is given: a replaced entry is superseded, not withdrawn, and `obsolete` settles it.
+
+`update` leaves a pending replacement of the target pending, and every other finding on the target
+still refuses it. An `update` of an entry out of force whose `updated-by` names the amendment, which
+authors an `updates` edge to it, says so, exits `0` and writes nothing. Any other `update` of an
+entry out of force is refused.
+
 ### Re-pointing a surface after a move
 
 `decisions resurface --from <glob> --to <glob>` is the one writer of `surfaces` after the
@@ -302,9 +324,10 @@ one entry is two clauses, and owes a row for each occurrence.
 Cells are plain text, with no code span around a name, and a pipe inside a cell is written `\|`.
 
 **The check.** `decisions obsolete <target> --by <successor>` checks the map when the successor
-holds one. The checked set is the target and every entry in force that the target's `updated-by`
-names, the successor excepted. The verb refuses, exiting `1` and having written nothing, unless the
-map has exactly one row for every clause of every entry in that set. It names each problem:
+holds one. The checked set is the target and every entry in force that amends it, the successor
+excepted, whether or not the target's `updated-by` names the amendment yet. The verb refuses,
+exiting `1` and having written nothing, unless the map has exactly one row for every clause of every
+entry in that set. It names each problem:
 
 - a clause that is missing or repeated;
 - a clause that its source does not hold;
@@ -352,6 +375,10 @@ The trigger thresholds and the per-register scope are decided in
 [docket-triggers](docs/decisions/2026-09-02-docket-triggers.md): immediate on a lint or lens
 contradiction and on a pending force request; five citations of one decision or ten new entries
 since the register's last docket; never on the calendar.
+
+While the `obsoletes` edge of an entry in force is pending on a target, `decisions docket` counts
+that target's pending amendments but prints no `update` command for them, because
+`decisions obsolete` [writes them too](#what-a-force-verb-writes).
 
 **An unmatched `roster:` surface is no contradiction.** No single checkout can resolve it, so it
 fires no docket and takes no row, by the same test as `decisions lint --gate`, and the docket says

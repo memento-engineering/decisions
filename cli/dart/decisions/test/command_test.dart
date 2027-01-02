@@ -46,13 +46,14 @@ final class FakeDecisionMutator implements DecisionMutator {
   }
 
   @override
-  void update({
+  bool update({
     required String registerPath,
     required String repoRoot,
     required String target,
     required String successor,
   }) {
     _record('update|$registerPath|$repoRoot|$target|$successor');
+    return true;
   }
 
   @override
@@ -399,6 +400,33 @@ void main() {
         'text must be committed at HEAD first',
       ]);
       expect(help, verb == 'update' ? isNot(cuts) : cuts);
+    }
+  });
+
+  test('force --help states what becomes of pending edges', () async {
+    final output = StringBuffer();
+    final runner = DecisionsCommandRunner(
+      output: output,
+      error: StringBuffer(),
+    );
+    const paragraphs = {
+      'obsolete':
+          'Pending amendments of the target are written into its updated-by '
+          'too.',
+      'update':
+          'A pending replacement of the target stays pending. When the target '
+          'is out of force and its updated-by already names the successor, '
+          'prints that, exits 0 and writes nothing.',
+      'vacate':
+          'Pending amendments of the target are written into its updated-by '
+          'too. An entry that another one obsoletes is refused: "decisions '
+          'obsolete" settles it.',
+    };
+
+    for (final MapEntry(key: verb, value: paragraph) in paragraphs.entries) {
+      output.clear();
+      expect(await runner.run([verb, '--help']), 0);
+      expect(output.toString().replaceAll('\n', ' '), contains(paragraph));
     }
   });
 

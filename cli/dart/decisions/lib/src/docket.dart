@@ -6,6 +6,7 @@ import 'clause_map.dart';
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
+import 'pending_force_edge.dart';
 import 'record.dart';
 import 'register_union.dart';
 import 'shell_word.dart';
@@ -136,7 +137,11 @@ final class DecisionDocketResult {
   /// can resolve them, so they fire nothing and take no row.
   final int exemptedSurfaces;
 
-  /// The force requests signal 2 counts, one row each.
+  /// The operations the pending force requests ask for, one row each.
+  ///
+  /// Signal 2 can count more than there are rows: while a binding replacement
+  /// of an entry is pending, its pending amendments take no `update` row,
+  /// because `obsolete` writes them too.
   final DecisionDocketAnswer<List<DecisionForceRequest>> forceRequests;
 
   /// The entries to restate, or null when no docket is due.
@@ -357,7 +362,7 @@ final class DecisionDocketService {
               '${blockers.map((it) => '${it.ruleId} on ${it.file}').join('; ')}';
     final pending = forceUnchecked == null
         ? _pendingEdges(register)
-        : const <_PendingEdge>[];
+        : const <PendingForceEdge>[];
 
     final entryByFile = {
       for (final entry in register.graph.entries.values)
@@ -419,7 +424,7 @@ final class DecisionDocketService {
       exemptedSurfaces: exemptedSurfaces,
       forceRequests: forceUnchecked == null
           ? DecisionDocketMeasured([
-              for (final edge in pending)
+              for (final edge in _operations(register, pending))
                 (
                   target: edge.target.slug,
                   author: edge.author,
@@ -444,6 +449,50 @@ final class DecisionDocketService {
           : DecisionDocketUnavailable(forceUnchecked),
       retiredBodies: retiredBodies,
     );
+  }
+
+  /// The edges of [pending] that need an operation of their own: all but each
+  /// `updates` edge whose target has a pending replacement by a binding entry.
+  List<PendingForceEdge> _operations(
+    DecisionRegisterSnapshot register,
+    List<PendingForceEdge> pending,
+  ) {
+    final replaced = {
+      for (final edge in pending)
+        if (edge.kind == DecisionEdgeKind.obsoletes &&
+            _isBinding(register, edge.author))
+          edge.target.slug,
+    };
+    return [
+      for (final edge in pending)
+        if (edge.kind != DecisionEdgeKind.updates ||
+            !replaced.contains(edge.target.slug))
+          edge,
+    ];
+  }
+
+  /// Whether [author], a slug of [register] or a `<repo>#<slug>` of the
+  /// roster, is binding in the register that holds it. One whose force cannot
+  /// be derived is not: its status may be unsupported, and a register is named
+  /// after its directory, which may hold a `#`, so that [author] resolves to no
+  /// register or to another one. Lint reports what is wrong with an entry, so
+  /// the docket still reads.
+  bool _isBinding(DecisionRegisterSnapshot register, String author) {
+    var graph = register.graph;
+    var slug = author;
+    if (DecisionReference.isQualified(author)) {
+      final reference = DecisionReference.parse(author);
+      if (reference == null) return false;
+      final holder = _roster.findRegister(reference.register);
+      if (holder == null) return false;
+      graph = holder.graph;
+      slug = reference.reference;
+    }
+    try {
+      return graph.isBinding(slug);
+    } on DecisionGraphException {
+      return false;
+    }
   }
 
   /// The last docket and the count of entries dated after it, from file names
@@ -471,45 +520,16 @@ final class DecisionDocketService {
   /// The date a `<YYYY-MM-DD>-<slug>.md` file [name] starts with.
   static String _dateOf(String name) => name.substring(0, 10);
 
-  /// Every authored edge whose target's cache does not name its author, by
-  /// target file, then kind, then author.
-  List<_PendingEdge> _pendingEdges(DecisionRegisterSnapshot register) => [
+  /// Every pending edge, by target file, then kind, then author.
+  List<PendingForceEdge> _pendingEdges(DecisionRegisterSnapshot register) => [
     for (final target in _byFile(register))
-      for (final kind in const [
-        DecisionEdgeKind.obsoletes,
-        DecisionEdgeKind.updates,
-      ])
-        for (final author in _authorsOf(register, target, kind))
-          if (!_isCached(target, kind, author))
-            _PendingEdge(target: target, author: author, kind: kind),
+      ...pendingForceEdgesOf(
+        roster: _roster,
+        originRegister: register.originRegister,
+        graph: register.graph,
+        target: target,
+      ),
   ];
-
-  Set<String> _authorsOf(
-    DecisionRegisterSnapshot register,
-    DecisionEntry target,
-    DecisionEdgeKind kind,
-  ) => expectedForceCache(
-    roster: _roster,
-    originRegister: register.originRegister,
-    target: target,
-    localSources: switch (kind) {
-      DecisionEdgeKind.obsoletes => register.graph.obsoletedBy(target.slug),
-      DecisionEdgeKind.updates => register.graph.updatedBy(target.slug),
-    },
-    cached: const [],
-    kind: kind,
-  ).toSet();
-
-  static bool _isCached(
-    DecisionEntry target,
-    DecisionEdgeKind kind,
-    String author,
-  ) => switch (kind) {
-    DecisionEdgeKind.obsoletes =>
-      target.cachedObsoletedBy == author &&
-          target.status == '$supersededStatusPrefix$author',
-    DecisionEdgeKind.updates => target.cachedUpdatedBy.contains(author),
-  };
 
   List<DecisionDocketCandidate> _candidates(DecisionRegisterSnapshot register) {
     final candidates = <DecisionDocketCandidate>[];
@@ -538,27 +558,4 @@ final class DecisionDocketService {
   static List<DecisionEntry> _byFile(DecisionRegisterSnapshot register) =>
       register.graph.entries.values.toList()
         ..sort((left, right) => left.file.compareTo(right.file));
-}
-
-final class _PendingEdge {
-  const _PendingEdge({
-    required this.target,
-    required this.author,
-    required this.kind,
-  });
-
-  final DecisionEntry target;
-  final String author;
-  final DecisionEdgeKind kind;
-
-  /// Whether the lint finding [ruleId] on the file named [file] reports a cache
-  /// field that the force command of this edge rewrites.
-  bool explains(String ruleId, String file) =>
-      p.basename(target.file) == file &&
-      switch (kind) {
-        DecisionEdgeKind.obsoletes =>
-          ruleId == DecisionLintRules.forceObsoletedBy ||
-              ruleId == DecisionLintRules.forceStatus,
-        DecisionEdgeKind.updates => ruleId == DecisionLintRules.forceUpdatedBy,
-      };
 }

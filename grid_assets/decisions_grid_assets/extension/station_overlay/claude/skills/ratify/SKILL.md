@@ -104,6 +104,11 @@ ledger. The verb counts growth and does not name the new entries: they are the
 files of the register whose names carry a date after `lastDocket.date`, or every
 entry when `lastDocket` is null. The index carries no date.
 
+Signal 2 can count more requests than `forceRequests` has rows. While a binding
+replacement of an entry is pending, the verb lists its `obsolete` command and no
+`update` command for it, because that `obsolete` settles the entry's pending
+amendments too. Add no row for them.
+
 | row class | signal | proposed disposition | what accepting runs |
 |---|---|---|---|
 | pending force request | 2 | the force operation the request already authored | the row's `command` alone, against the already-recorded successor |
@@ -141,7 +146,10 @@ decisions clauses <slug> --register "$docket_register" --json
 ```
 
 The distinct `source` values of its `rows`, less its `target`, are the
-amendments in force: they give the count and the amending slugs.
+amendments in force, those whose force request is still pending included. Count
+only those that `updated-by` in the entry's front matter names, where an
+amendment of this register stands without its `<repo>#`: they give the count and
+the amending slugs.
 
 The command refuses, with no rows, when it cannot read an amendment. Only then
 count by hand: read `updated-by` in the entry's front matter and count the names
@@ -159,8 +167,10 @@ amendment for what it updates, and the edges of the other entries for what
 amends it. An edge carries `kind`, `resolution` and, when resolved,
 `targetRegister` and `targetSlug`.
 
-**The group** is the original and every amendment in force its `updated-by`
-names. Each amendment has one of three fates:
+**The group** is the original and every amendment in force that
+`decisions clauses` lists for it. A pending amendment is not counted, but it is
+in force and in the group: it takes a fate, and its clauses go into the clause
+map, like any other. Each amendment has one of three fates:
 
 * **Shared: stays in force.** It also updates another entry in force, inside the
   group or outside it, or an entry in force outside the group amends it.
@@ -281,7 +291,12 @@ original, the draft no longer covers the group. If an earlier row retired any
 other entry the draft updates, the draft amends an entry that is out of force,
 and `decisions update` refuses it after the group is already cut. In either case
 mark the row `deferred`, record nothing for it and leave it to the next docket.
-Otherwise:
+
+A pending amendment that the draft covers needs its own ruling first. An accepted
+`decisions update` row that settles it leaves the group as drafted, so the
+consolidation goes on. When it has no accepted row, defer the consolidation in
+the same way, because `decisions obsolete` on the original would settle the
+amendment without a ruling. Otherwise:
 
 1. Record the draft with the `decide` skill, with the owner in `decision-makers`,
    and commit it. Run its `next:` lines in the order below, not as printed, and

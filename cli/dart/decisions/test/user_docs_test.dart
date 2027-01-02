@@ -736,6 +736,49 @@ ${forms[index]}''');
     expect(ruling.bead, isNot('dec-p7f.6'));
   });
 
+  group('what a force verb writes', () {
+    test('SPEC.md states the writes, the clause check and the docket', () {
+      final spec = _folded(
+        File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+      );
+      for (final clause in [
+        '### What a force verb writes',
+        '| `obsolete` | `status`, `obsoleted-by`, `updated-by` |',
+        '| `vacate` | `status`, `updated-by` |',
+        '`vacate` also refuses while any entry authors an `obsoletes` edge to '
+            'the target',
+        '`update` leaves a pending replacement of the target pending',
+        "whether or not the target's `updated-by` names the amendment yet",
+        'prints no `update` command for them',
+      ]) {
+        expect(spec, contains(clause), reason: clause);
+      }
+    });
+
+    test('the register holds the ruling and both backlinks', () {
+      const slug = 'an-entry-leaves-force-with-nothing-owed-on-it';
+      const amended = [
+        'force-mutations-scope-cleanliness-to-touched-entries',
+        'successor-updated-by-dirt-does-not-block-force-mutation',
+      ];
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), '2027-01-01-$slug.md');
+      expect(ruling.status, 'accepted');
+      expect(ruling.updates, amended);
+      for (final target in amended) {
+        expect(entries[target]!.status, 'accepted', reason: target);
+        expect(entries[target]!.cachedUpdatedBy, contains(slug));
+      }
+    });
+  });
+
   test('the entry schema leaves the slug length to the slug limit', () {
     final schema = jsonDecode(
       File(p.join(_repoRoot, 'schema', 'decision.schema.json'))
