@@ -137,7 +137,11 @@ final class DecisionDocketResult {
   /// can resolve them, so they fire nothing and take no row.
   final int exemptedSurfaces;
 
-  /// The force requests signal 2 counts, one row each.
+  /// The operations the pending force requests ask for, one row each.
+  ///
+  /// Signal 2 can count more than there are rows: while a binding replacement
+  /// of an entry is pending, its pending amendments take no `update` row,
+  /// because `obsolete` writes them too.
   final DecisionDocketAnswer<List<DecisionForceRequest>> forceRequests;
 
   /// The entries to restate, or null when no docket is due.
@@ -420,7 +424,7 @@ final class DecisionDocketService {
       exemptedSurfaces: exemptedSurfaces,
       forceRequests: forceUnchecked == null
           ? DecisionDocketMeasured([
-              for (final edge in pending)
+              for (final edge in _operations(register, pending))
                 (
                   target: edge.target.slug,
                   author: edge.author,
@@ -445,6 +449,39 @@ final class DecisionDocketService {
           : DecisionDocketUnavailable(forceUnchecked),
       retiredBodies: retiredBodies,
     );
+  }
+
+  /// The edges of [pending] that need an operation of their own: all but each
+  /// `updates` edge whose target has a pending replacement by a binding entry.
+  List<PendingForceEdge> _operations(
+    DecisionRegisterSnapshot register,
+    List<PendingForceEdge> pending,
+  ) {
+    final replaced = {
+      for (final edge in pending)
+        if (edge.kind == DecisionEdgeKind.obsoletes &&
+            _isBinding(register, edge.author))
+          edge.target.slug,
+    };
+    return [
+      for (final edge in pending)
+        if (edge.kind != DecisionEdgeKind.updates ||
+            !replaced.contains(edge.target.slug))
+          edge,
+    ];
+  }
+
+  /// Whether [author], a slug of [register] or a `<repo>#<slug>` of the
+  /// roster, is binding in the register that holds it.
+  bool _isBinding(DecisionRegisterSnapshot register, String author) {
+    if (!DecisionReference.isQualified(author)) {
+      return register.graph.isBinding(author);
+    }
+    final reference = DecisionReference.parse(author)!;
+    return _roster
+        .findRegister(reference.register)!
+        .graph
+        .isBinding(reference.reference);
   }
 
   /// The last docket and the count of entries dated after it, from file names

@@ -6,6 +6,7 @@ import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/committed_text.dart';
 import 'support/fixture_body.dart';
 
 const _noLedger = 'no citation ledger is read, because none has a format yet';
@@ -197,8 +198,8 @@ void main() {
       expect(rowsOf(result.forceRequests).single.author, 'new-rule');
     });
 
-    test('rows go by target file, then obsoletes before updates, then '
-        'author', () {
+    test('rows go by target file, and a pending replacement leaves the update '
+        'rows of its target out', () {
       _writeEntry(alpha, date: '2026-01-01', slug: 'z-first');
       _writeEntry(alpha, date: '2026-01-02', slug: 'a-second');
       _writeEntry(
@@ -229,11 +230,56 @@ void main() {
         ],
         [
           ('z-first', 'obsoletes', 'successor'),
-          ('z-first', 'updates', 'early'),
-          ('z-first', 'updates', 'late'),
           ('a-second', 'updates', 'late'),
         ],
       );
+    });
+
+    test('update rows go by author, and stay when the replacement is not '
+        'binding', () {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      for (final slug in ['late', 'early']) {
+        _writeEntry(alpha, date: '2026-01-02', slug: slug, updates: ['rule']);
+      }
+      _writeEntry(
+        alpha,
+        date: '2026-01-03',
+        slug: 'dead',
+        status: 'deprecated',
+        obsoletes: ['rule'],
+      );
+
+      final result = read();
+      expect(valueOf(result, 2), 3);
+      expect(
+        [
+          for (final row in rowsOf(result.forceRequests))
+            (row.kind.name, row.author),
+        ],
+        [('obsoletes', 'dead'), ('updates', 'early'), ('updates', 'late')],
+      );
+    });
+
+    test('a binding replacement in a sibling register leaves the update rows '
+        'out', () {
+      _writeEntry(alpha, date: '2026-01-01', slug: 'rule');
+      _writeEntry(
+        alpha,
+        date: '2026-01-02',
+        slug: 'amendment',
+        updates: ['rule'],
+      );
+      _writeEntry(
+        bravo,
+        date: '2026-01-03',
+        slug: 'far',
+        obsoletes: ['alpha#rule'],
+      );
+
+      final result = read(roster: [bravo]);
+      expect(valueOf(result, 2), 2);
+      expect(rowsOf(result.forceRequests).single.author, 'bravo#far');
+      expect(result.contradictions, isEmpty);
     });
 
     test('an edge authored in a sibling register is a request here', () {
@@ -856,6 +902,98 @@ void main() {
       );
       expect(await docket(), 0);
       expect(output.toString(), startsWith('docket docs/decisions: not due\n'));
+    });
+
+    group('with an amendment and a replacement pending on one entry', () {
+      Future<int> force(List<String> args) {
+        output.clear();
+        error.clear();
+        return DecisionsCommandRunner(
+          output: output,
+          error: error,
+          committedText: const WorkingTreeText(),
+        ).run(args);
+      }
+
+      /// Writes `old-rule`, its amendment, and a replacement that also
+      /// obsoletes the entries [alsoObsoletes].
+      void writePendingPair({List<String> alsoObsoletes = const []}) {
+        _writeEntry(alpha, date: '2026-01-01', slug: 'old-rule');
+        _writeEntry(
+          alpha,
+          date: '2026-01-02',
+          slug: 'amendment',
+          updates: ['old-rule'],
+        );
+        _writeEntry(
+          alpha,
+          date: '2026-01-03',
+          slug: 'replacement',
+          obsoletes: ['old-rule', ...alsoObsoletes],
+        );
+      }
+
+      /// Runs each printed command in the order printed, expects them to be
+      /// [expected], and expects lint clean and no command left.
+      Future<void> runPrinted(List<String> expected) async {
+        final json = await docketJson();
+        final rows = (json['forceRequests']! as Map<String, Object?>)['rows']!;
+        final commands = [
+          for (final row in rows as List<Object?>)
+            (row! as Map<String, Object?>)['command']! as String,
+        ];
+        expect(commands, [
+          for (final command in expected) 'decisions $command ${location()}',
+        ]);
+        for (final command in commands) {
+          expect(
+            await force(command.split(' ').skip(1).toList()),
+            0,
+            reason: '$error',
+          );
+        }
+        final lint = const DecisionLintService().lint(
+          registerPath: alpha,
+          repoRoot: root(),
+        );
+        expect(lint.isClean, isTrue, reason: '${lint.toJson()}');
+        expect(rowsOf(read().forceRequests), isEmpty);
+      }
+
+      test('prints the obsolete command alone, and it settles both', () async {
+        writePendingPair();
+
+        await runPrinted(['obsolete old-rule --by replacement']);
+      });
+
+      test('prints one obsolete for each when the replacement obsoletes the '
+          'amendment too, and a later update has nothing to write', () async {
+        writePendingPair(alsoObsoletes: ['amendment']);
+
+        await runPrinted([
+          'obsolete old-rule --by replacement',
+          'obsolete amendment --by replacement',
+        ]);
+
+        final target = File(p.join(alpha, '2026-01-01-old-rule.md'));
+        final before = target.readAsBytesSync();
+        expect(
+          await force([
+            'update',
+            'old-rule',
+            '--by',
+            'amendment',
+            ...location().split(' '),
+          ]),
+          0,
+          reason: '$error',
+        );
+        expect(
+          output.toString(),
+          'update old-rule: updated-by already names amendment\n',
+        );
+        expect(target.readAsBytesSync(), orderedEquals(before));
+      });
     });
 
     test('--max-slug-length reads a register with a longer slug', () async {
