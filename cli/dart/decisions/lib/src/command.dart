@@ -327,7 +327,7 @@ enum _ForceVerb {
   String get description =>
       '$summary\n'
       '\n'
-      '$_cut$_clauseMap'
+      '$_cut$_clauseMap$_pending'
       'Exits 0 when the target\'s cache is written, printing '
       '"$name <slug>: clean"\non stdout. Exits 1 when refused, having '
       'written nothing, with the reason on stderr;\na missing target or '
@@ -350,6 +350,23 @@ enum _ForceVerb {
           'refused.\n'
           '\n',
     _ForceVerb.update || _ForceVerb.vacate => '',
+  };
+
+  /// What the verb does with the target's other pending edges.
+  String get _pending => switch (this) {
+    _ForceVerb.obsolete =>
+      'Pending amendments of the target are written into its updated-by too.\n'
+          '\n',
+    _ForceVerb.update =>
+      'A pending replacement of the target stays pending. When the target is '
+          'out of\nforce and its updated-by already names the successor, prints '
+          'that, exits 0 and\nwrites nothing.\n'
+          '\n',
+    _ForceVerb.vacate =>
+      'Pending amendments of the target are written into its updated-by too. '
+          'An entry\nthat another one obsoletes is refused: "decisions obsolete" '
+          'settles it.\n'
+          '\n',
   };
 }
 
@@ -432,20 +449,40 @@ final class _MutationCommand extends Command<int> {
           slugLimits: slugLimits,
           committedText: _committedText,
         );
-    final run = switch (_verb) {
-      _ForceVerb.obsolete => mutator.obsolete,
-      _ForceVerb.update => mutator.update,
-      _ForceVerb.vacate => mutator.vacate,
-    };
+    final registerPath = argResults!.option('register')!;
+    final repoRoot = argResults!.option('repo-root')!;
+    final target = positional.single;
 
     try {
-      run(
-        registerPath: argResults!.option('register')!,
-        repoRoot: argResults!.option('repo-root')!,
-        target: positional.single,
-        successor: successor,
+      var wrote = true;
+      switch (_verb) {
+        case _ForceVerb.obsolete:
+          mutator.obsolete(
+            registerPath: registerPath,
+            repoRoot: repoRoot,
+            target: target,
+            successor: successor,
+          );
+        case _ForceVerb.update:
+          wrote = mutator.update(
+            registerPath: registerPath,
+            repoRoot: repoRoot,
+            target: target,
+            successor: successor,
+          );
+        case _ForceVerb.vacate:
+          mutator.vacate(
+            registerPath: registerPath,
+            repoRoot: repoRoot,
+            target: target,
+            successor: successor,
+          );
+      }
+      _output.writeln(
+        wrote
+            ? '$name $target: clean'
+            : '$name $target: updated-by already names $successor',
       );
-      _output.writeln('$name ${positional.single}: clean');
       return 0;
     } on DecisionMutationException catch (error) {
       _error.writeln('error: ${error.message}');

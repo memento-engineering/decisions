@@ -267,9 +267,7 @@ void main() {
     test('a successor named by its legacy id refuses without writing', () {
       final target = _writeEntry(register, slug: 'x');
       final before = target.readAsBytesSync();
-      final roster = rosterOfBravo([
-        _foreignEntry(slug: 'y', legacyId: 'A7', obsoletes: const ['alpha#x']),
-      ]);
+      final roster = rosterOfBravo([_foreignEntry(slug: 'y', legacyId: 'A7')]);
 
       expect(
         () =>

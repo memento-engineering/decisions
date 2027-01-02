@@ -51,12 +51,12 @@ final class DecisionClauseSource {
 /// The entries a clause map for [target] has to cover, and the amendments of
 /// it that could not be read.
 ///
-/// `sources` holds [target], then each entry its cached `updated-by` names
-/// whose status is in force, in that order and without repeats. [successor]
-/// is left out when given. A reference with no register, or with
+/// `sources` holds [target], then each entry that [amendments], or its cached
+/// `updated-by` when none are given, names whose status is in force, in that
+/// order and without repeats. [successor] is left out when given. A reference with no register, or with
 /// [originRegister], is looked up in [graph], and any other through [roster].
-/// `unresolved` holds each cached reference that names no entry there, as the
-/// cache spells it.
+/// `unresolved` holds each such reference that names no entry there, as it is
+/// spelled.
 ///
 /// Force is read from the status, not the authored edges: a successor that
 /// already authors an `obsoletes` edge to an amendment has not retired it.
@@ -67,6 +67,7 @@ checkedClauseSources({
   required String originRegister,
   required DecisionEntry target,
   DecisionClauseSource? successor,
+  Iterable<String>? amendments,
 }) {
   final targetSource = DecisionClauseSource(
     register: originRegister,
@@ -75,7 +76,7 @@ checkedClauseSources({
   final sources = [targetSource];
   final unresolved = <String>[];
   final seen = {targetSource.reference, ?successor?.reference};
-  for (final cached in target.cachedUpdatedBy) {
+  for (final cached in amendments ?? target.cachedUpdatedBy) {
     final reference = DecisionReference.isQualified(cached)
         ? DecisionReference.parse(cached)
         : DecisionReference(register: originRegister, reference: cached);
@@ -256,7 +257,8 @@ final class DecisionClauseService {
   final DecisionSlugLimits _slugLimits;
 
   /// The clauses of [target], an entry in force of the register at
-  /// [registerPath], and of each entry in force that amends it.
+  /// [registerPath], and of each entry in force that amends it, whether or not
+  /// its cached `updated-by` names the amendment yet.
   ///
   /// Throws [DecisionClauseException] when the register cannot be read, when
   /// [target] is unknown or no longer accepted, and when any amendment cannot
@@ -281,6 +283,17 @@ final class DecisionClauseService {
       graph: graph,
       originRegister: originRegister,
       target: entry,
+      amendments: {
+        ...entry.cachedUpdatedBy,
+        ...expectedForceCache(
+          roster: _roster,
+          originRegister: originRegister,
+          target: entry,
+          localSources: graph.updatedBy(entry.slug),
+          cached: const [],
+          kind: DecisionEdgeKind.updates,
+        ),
+      },
     );
     if (unresolved.isNotEmpty) {
       throw DecisionClauseException(

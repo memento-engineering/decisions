@@ -10,6 +10,7 @@ import 'committed_text.dart';
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
+import 'pending_force_edge.dart';
 import 'register_union.dart';
 import 'retired_stub.dart';
 
@@ -17,6 +18,12 @@ import 'retired_stub.dart';
 ///
 /// Every [successor] is a local slug, or `<repo>#<slug>` for a successor that
 /// lives in another register of the roster.
+///
+/// An operation that takes its target out of force, [obsolete] or [vacate],
+/// also writes the target's whole `updated-by`, pending amendments included,
+/// so that nothing is owed on it afterwards. Each refuses, writing nothing,
+/// when the cached list names an entry that authors no `updates` edge to the
+/// target.
 abstract interface class DecisionMutator {
   /// Marks [target] as entirely replaced by [successor].
   ///
@@ -37,8 +44,15 @@ abstract interface class DecisionMutator {
 
   /// Records [successor] as an amendment while [target] remains accepted.
   ///
-  /// Writes the back-edge only; the title and body stay.
-  void update({
+  /// Writes the back-edge only; the title and body stay. A replacement of
+  /// [target] that is still pending stays pending, and does not refuse the
+  /// write.
+  ///
+  /// Returns true when it wrote. Returns false, writing nothing, when [target]
+  /// is out of force, its `updated-by` already names [successor], and
+  /// [successor] authors an `updates` edge to it; [successor] need not be
+  /// binding then.
+  bool update({
     required String registerPath,
     required String repoRoot,
     required String target,
@@ -50,6 +64,9 @@ abstract interface class DecisionMutator {
   /// Writes the `deprecated` status, and replaces the title and body with the
   /// stub, which is the one place a vacated entry names [successor]. Refuses
   /// when the text it would cut is not committed.
+  ///
+  /// Refuses a [target] that any entry authors an `obsoletes` edge to, whichever
+  /// [successor] is given: [obsolete] settles that entry.
   void vacate({
     required String registerPath,
     required String repoRoot,
@@ -102,11 +119,10 @@ final class DecisionMutationService implements DecisionMutator {
     required String target,
     required String successor,
   }) {
-    final context = _context(
-      registerPath: registerPath,
-      target: target,
-      successor: successor,
-    );
+    _requireConcreteSuccessor(successor);
+    final read = _readTarget(registerPath, target);
+    _requireAccepted(read.target);
+    final context = _withSuccessor(read, successor);
     final obsoleting = context.obsoletedBy;
     if (obsoleting.length != 1 ||
         obsoleting.single != context.successorReference) {
@@ -116,6 +132,7 @@ final class DecisionMutationService implements DecisionMutator {
       );
     }
 
+    _requireExplainedUpdatedBy(context, repoRoot);
     _requireCompleteClauseMap(context);
 
     final status = '$supersededStatusPrefix${context.successorReference}';
@@ -127,6 +144,7 @@ final class DecisionMutationService implements DecisionMutator {
           path: <Object>['register', 'obsoleted-by'],
           value: context.successorReference,
         ),
+        ..._settledAmendments(context),
       ],
     );
     _commitCleanCandidate(
@@ -138,17 +156,17 @@ final class DecisionMutationService implements DecisionMutator {
   }
 
   @override
-  void update({
+  bool update({
     required String registerPath,
     required String repoRoot,
     required String target,
     required String successor,
   }) {
-    final context = _context(
-      registerPath: registerPath,
-      target: target,
-      successor: successor,
-    );
+    _requireConcreteSuccessor(successor);
+    final read = _readTarget(registerPath, target);
+    if (_isAlreadyRecorded(read, successor)) return false;
+    _requireAccepted(read.target);
+    final context = _withSuccessor(read, successor);
     final updatedBy = context.updatedBy;
     if (!updatedBy.contains(context.successorReference)) {
       throw DecisionMutationException(
@@ -168,7 +186,19 @@ final class DecisionMutationService implements DecisionMutator {
       repoRoot: repoRoot,
       context: context,
       candidate: candidate,
+      leftPending: [
+        for (final edge in _refusing(
+          () => pendingForceEdgesOf(
+            roster: _roster,
+            originRegister: context.originRegister,
+            graph: context.graph,
+            target: context.target,
+          ),
+        ))
+          if (edge.kind == DecisionEdgeKind.obsoletes) edge,
+      ],
     );
+    return true;
   }
 
   @override
@@ -178,11 +208,12 @@ final class DecisionMutationService implements DecisionMutator {
     required String target,
     required String successor,
   }) {
-    final context = _context(
-      registerPath: registerPath,
-      target: target,
-      successor: successor,
-    );
+    final read = _readTarget(registerPath, target);
+    _requireAccepted(read.target);
+    _requireNoReplacement(read);
+    _requireConcreteSuccessor(successor);
+    final context = _withSuccessor(read, successor);
+    _requireExplainedUpdatedBy(context, repoRoot);
     const status = 'deprecated';
     final candidate = _rewriteCache(
       _cutToStub(
@@ -193,6 +224,7 @@ final class DecisionMutationService implements DecisionMutator {
       ),
       [
         (path: <Object>['status'], value: status),
+        ..._settledAmendments(context),
       ],
     );
     _commitCleanCandidate(
@@ -203,43 +235,107 @@ final class DecisionMutationService implements DecisionMutator {
     );
   }
 
-  _ForceContext _context({
-    required String registerPath,
-    required String target,
-    required String successor,
-  }) {
-    _requireConcreteSuccessor(successor);
+  /// The register at [registerPath] and its entry [target].
+  _TargetRead _readTarget(String registerPath, String target) => _refusing(() {
+    final (:originRegister, :graph) = readDecisionGraph(
+      registerPath,
+      slugLimits: _slugLimits,
+    );
+    final targetEntry = graph.entries[target];
+    if (targetEntry == null) {
+      throw DecisionMutationException('unknown target slug "$target"');
+    }
+    return (originRegister: originRegister, graph: graph, target: targetEntry);
+  });
 
-    return _refusing(() {
-      final (:originRegister, :graph) = readDecisionGraph(
-        registerPath,
-        slugLimits: _slugLimits,
+  static void _requireAccepted(DecisionEntry target) {
+    if (target.status != 'accepted') {
+      throw DecisionMutationException(
+        'target "${target.slug}" must currently be accepted',
       );
-      final targetEntry = graph.entries[target];
-      if (targetEntry == null) {
-        throw DecisionMutationException('unknown target slug "$target"');
-      }
-      if (targetEntry.status != 'accepted') {
-        throw DecisionMutationException(
-          'target "$target" must currently be accepted',
-        );
-      }
-      final resolved = _resolveSuccessor(
+    }
+  }
+
+  _ForceContext _withSuccessor(_TargetRead read, String successor) => _refusing(
+    () => _ForceContext(
+      roster: _roster,
+      graph: read.graph,
+      originRegister: read.originRegister,
+      target: read.target,
+      successor: _resolveSuccessor(
         roster: _roster,
-        graph: graph,
-        originRegister: originRegister,
-        target: targetEntry,
+        graph: read.graph,
+        originRegister: read.originRegister,
+        target: read.target,
         successor: successor,
-      );
-      return _ForceContext(
-        roster: _roster,
-        graph: graph,
-        originRegister: originRegister,
-        target: targetEntry,
-        successor: resolved,
-        successorReference: successor,
-      );
+      ),
+      successorReference: successor,
+    ),
+  );
+
+  /// The entries that author an edge of [kind] onto the target of [read].
+  List<String> _authorsOf(_TargetRead read, DecisionEdgeKind kind) => _refusing(
+    () => forceAuthorsOf(
+      roster: _roster,
+      originRegister: read.originRegister,
+      graph: read.graph,
+      target: read.target,
+      kind: kind,
+    ),
+  );
+
+  /// Whether an `update` by [successor] has nothing left to write, because the
+  /// operation that retired the target recorded it.
+  bool _isAlreadyRecorded(_TargetRead read, String successor) =>
+      !isInForce(read.target) &&
+      read.target.cachedUpdatedBy.contains(successor) &&
+      _authorsOf(read, DecisionEdgeKind.updates).contains(successor);
+
+  /// Refuses to withdraw an entry that another one replaces.
+  void _requireNoReplacement(_TargetRead read) {
+    final authors = _authorsOf(read, DecisionEdgeKind.obsoletes);
+    if (authors.isEmpty) return;
+    throw DecisionMutationException(
+      'target "${read.target.slug}" is obsoleted by '
+      '${authors.map((author) => '"$author"').join(', ')}, so it cannot be '
+      'vacated; "decisions obsolete" settles it',
+    );
+  }
+
+  /// Refuses when the target's cached `updated-by` names an entry that authors
+  /// no edge, which a retirement would otherwise overwrite.
+  void _requireExplainedUpdatedBy(_ForceContext context, String repoRoot) {
+    final unexplained = [
+      for (final name in context.target.cachedUpdatedBy)
+        if (!context.updatedBy.contains(name)) '"$name"',
+    ];
+    if (unexplained.isEmpty) return;
+    final path = p.normalize(
+      p.relative(
+        p.absolute(context.target.file),
+        from: p.normalize(p.absolute(repoRoot)),
+      ),
+    );
+    final unclean = _uncleanCandidate({
+      path: [DecisionLintRules.forceUpdatedBy],
     });
+    throw DecisionMutationException('$unclean: ${unexplained.join(', ')}');
+  }
+
+  /// The change that writes every amendment of a target being retired, and
+  /// none when its cache already holds them all.
+  static List<({List<Object> path, Object? value})> _settledAmendments(
+    _ForceContext context,
+  ) {
+    final cached = context.target.cachedUpdatedBy;
+    final updatedBy = context.updatedBy;
+    if (cached.length == updatedBy.length &&
+        cached.toSet().containsAll(updatedBy)) {
+      return const [];
+    }
+    return [
+      (path: <Object>['register', 'updated-by'], value: updatedBy),
+    ];
   }
 
   /// Refuses when the successor holds a clause map that does not account for
@@ -253,6 +349,7 @@ final class DecisionMutationService implements DecisionMutator {
       originRegister: context.originRegister,
       target: context.target,
       successor: successor,
+      amendments: context.updatedBy,
     );
     final problems = [
       for (final amendment in unresolved) unreadAmendment(amendment),
@@ -288,6 +385,7 @@ final class DecisionMutationService implements DecisionMutator {
     required String repoRoot,
     required _ForceContext context,
     required String candidate,
+    List<PendingForceEdge> leftPending = const [],
   }) {
     final findings = _candidateFindings(
       linter: _candidateLinter,
@@ -296,6 +394,7 @@ final class DecisionMutationService implements DecisionMutator {
       originRegister: context.originRegister,
       replacements: {p.normalize(p.absolute(context.target.file)): candidate},
       successorPath: context.localSuccessor?.file,
+      leftPending: leftPending,
     );
     if (findings.isNotEmpty) {
       throw DecisionMutationException(_uncleanCandidate(findings));
@@ -404,7 +503,8 @@ DecisionClauseSource _resolveSuccessor({
 /// path. The touched entries are those, and the successor at [successorPath]
 /// when one is given; a finding on any other entry is left out. An unmatched
 /// roster-wide surface never refuses, and neither does the successor's own
-/// pending `force.updated-by`, which a later operation settles.
+/// pending `force.updated-by`, nor a finding that an edge of [leftPending]
+/// explains, because a later operation settles each.
 Map<String, List<String>> _candidateFindings({
   required DecisionLinter linter,
   required String registerPath,
@@ -412,6 +512,7 @@ Map<String, List<String>> _candidateFindings({
   required String originRegister,
   required Map<String, String> replacements,
   String? successorPath,
+  List<PendingForceEdge> leftPending = const [],
 }) => _refusing(() {
   final candidateRoot = Directory.systemTemp.createTempSync(
     'decisions-mutation-',
@@ -458,6 +559,11 @@ Map<String, List<String>> _candidateFindings({
       }
       final originalPath = touched[diagnosticPath];
       if (originalPath == null) continue;
+      if (leftPending.any(
+        (edge) => edge.explains(diagnostic.ruleId, diagnosticPath),
+      )) {
+        continue;
+      }
       findings
           .putIfAbsent(originalPath, () => <String>{})
           .add(diagnostic.ruleId);
@@ -1027,6 +1133,13 @@ final class DecisionPruneService {
 
 /// One resolved force operation: its target, its successor, and the caches the
 /// register must carry once the operation lands.
+/// A target entry, with the register it was read from.
+typedef _TargetRead = ({
+  String originRegister,
+  DecisionGraph graph,
+  DecisionEntry target,
+});
+
 final class _ForceContext {
   _ForceContext({
     required DecisionRoster roster,

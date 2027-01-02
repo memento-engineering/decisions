@@ -1023,33 +1023,6 @@ void main() {
     expect(gamma.readAsBytesSync(), orderedEquals(gammaBefore));
   });
 
-  test('successor force.updated-by exemption never applies to target', () {
-    final (:alpha, :beta, :gamma) = _writeChainedBacklog(register);
-    final alphaBefore = alpha.readAsBytesSync();
-    final betaBefore = beta.readAsBytesSync();
-    final gammaBefore = gamma.readAsBytesSync();
-
-    expect(
-      () => service.vacate(
-        registerPath: register.path,
-        repoRoot: sandbox.path,
-        target: 'alpha',
-        successor: 'beta',
-      ),
-      throwsA(
-        isA<DecisionMutationException>().having(
-          (error) => error.message,
-          'message',
-          'candidate register is not clean: '
-              'docs/decisions/2026-01-01-alpha.md [force.updated-by]',
-        ),
-      ),
-    );
-    expect(alpha.readAsBytesSync(), orderedEquals(alphaBefore));
-    expect(beta.readAsBytesSync(), orderedEquals(betaBefore));
-    expect(gamma.readAsBytesSync(), orderedEquals(gammaBefore));
-  });
-
   test('lint keeps reporting unrelated diagnostics after mutation', () {
     _writeEntry(
       register,
@@ -1707,6 +1680,238 @@ void main() {
     });
   });
 
+  group('amendments and a replacement pending on one entry', () {
+    late StringBuffer output;
+    late StringBuffer error;
+
+    setUp(() {
+      output = StringBuffer();
+      error = StringBuffer();
+    });
+
+    File writeTarget({
+      String status = 'accepted',
+      String? obsoletedBy,
+      List<String> updatedBy = const [],
+    }) => _writeEntry(
+      register,
+      day: 1,
+      slug: 'old-rule',
+      status: status,
+      obsoletedBy: obsoletedBy,
+      updatedBy: updatedBy,
+    );
+
+    void writeAmendment() => _writeEntry(
+      register,
+      day: 2,
+      slug: 'amendment',
+      updates: const ['old-rule'],
+    );
+
+    void writeReplacement() => _writeEntry(
+      register,
+      day: 3,
+      slug: 'replacement',
+      obsoletes: const ['old-rule'],
+    );
+
+    void writeUnrelated() => _writeEntry(register, day: 4, slug: 'unrelated');
+
+    Future<int> run(String verb, String by) {
+      output.clear();
+      error.clear();
+      return DecisionsCommandRunner(
+        output: output,
+        error: error,
+        committedText: const WorkingTreeText(),
+      ).run([
+        verb,
+        'old-rule',
+        verb == 'vacate' ? '--successor' : '--by',
+        by,
+        '--register',
+        register.path,
+        '--repo-root',
+        sandbox.path,
+      ]);
+    }
+
+    Future<void> expectSettled(String verb, String by) async {
+      expect(await run(verb, by), 0, reason: '$error');
+      expect(output.toString(), '$verb old-rule: clean\n');
+      expect(error.toString(), isEmpty);
+    }
+
+    Future<String> expectRefused(String verb, String by) async {
+      final before = _registerBytes(register);
+      expect(await run(verb, by), 1);
+      expect(output.toString(), isEmpty);
+      expect(_registerBytes(register), before);
+      return error.toString();
+    }
+
+    void expectLintClean() {
+      final result = linter.lint(
+        registerPath: register.path,
+        repoRoot: sandbox.path,
+      );
+      expect(result.isClean, isTrue, reason: '${result.toJson()}');
+    }
+
+    void expectSuperseded(File target) {
+      final entry = parseEntry(target.path);
+      expect(entry.status, 'superseded by replacement');
+      expect(entry.cachedObsoletedBy, 'replacement');
+      expect(entry.cachedUpdatedBy, ['amendment']);
+      expectLintClean();
+    }
+
+    test('obsolete settles both', () async {
+      final target = writeTarget();
+      writeAmendment();
+      writeReplacement();
+
+      await expectSettled('obsolete', 'replacement');
+
+      expectSuperseded(target);
+    });
+
+    test('update leaves the replacement pending, and obsolete then settles '
+        'it', () async {
+      final target = writeTarget();
+      writeAmendment();
+      writeReplacement();
+
+      await expectSettled('update', 'amendment');
+
+      final amended = parseEntry(target.path);
+      expect(amended.status, 'accepted');
+      expect(amended.cachedObsoletedBy, isNull);
+      expect(amended.cachedUpdatedBy, ['amendment']);
+
+      await expectSettled('obsolete', 'replacement');
+      expectSuperseded(target);
+    });
+
+    test('vacate settles pending amendments', () async {
+      final target = writeTarget();
+      writeAmendment();
+      writeUnrelated();
+
+      await expectSettled('vacate', 'unrelated');
+
+      final entry = parseEntry(target.path);
+      expect(entry.status, 'deprecated');
+      expect(entry.cachedObsoletedBy, isNull);
+      expect(entry.cachedUpdatedBy, ['amendment']);
+      expectLintClean();
+    });
+
+    for (final by in ['unrelated', 'replacement', 'missing', 'none']) {
+      test('vacate with $by refuses an entry a replacement is pending '
+          'on', () async {
+        writeTarget();
+        writeAmendment();
+        writeReplacement();
+        writeUnrelated();
+
+        expect(
+          await expectRefused('vacate', by),
+          allOf(
+            contains('obsoleted by "replacement"'),
+            contains('"decisions obsolete" settles it'),
+          ),
+        );
+      });
+    }
+
+    for (final verb in ['obsolete', 'vacate']) {
+      test('an update after $verb says the cache names its author, and writes '
+          'nothing', () async {
+        writeTarget();
+        writeAmendment();
+        writeUnrelated();
+        if (verb == 'obsolete') writeReplacement();
+        await expectSettled(
+          verb,
+          verb == 'obsolete' ? 'replacement' : 'unrelated',
+        );
+        final before = _registerBytes(register);
+
+        expect(await run('update', 'amendment'), 0, reason: '$error');
+
+        expect(
+          output.toString(),
+          'update old-rule: updated-by already names amendment\n',
+        );
+        expect(error.toString(), isEmpty);
+        expect(_registerBytes(register), before);
+      });
+    }
+
+    test('an update of a retired entry refuses when its cache does not name '
+        'the author', () async {
+      writeTarget(
+        status: 'superseded by replacement',
+        obsoletedBy: 'replacement',
+      );
+      writeAmendment();
+      writeReplacement();
+
+      expect(
+        await expectRefused('update', 'amendment'),
+        contains('must currently be accepted'),
+      );
+    });
+
+    test('an update of a retired entry refuses when its cache names an entry '
+        'that authors no edge', () async {
+      writeTarget(
+        status: 'superseded by replacement',
+        obsoletedBy: 'replacement',
+        updatedBy: const ['unrelated'],
+      );
+      writeReplacement();
+      writeUnrelated();
+
+      expect(
+        await expectRefused('update', 'unrelated'),
+        contains('must currently be accepted'),
+      );
+    });
+
+    test('update refuses an obsoleted-by that no edge explains', () async {
+      writeTarget(obsoletedBy: 'unrelated');
+      writeAmendment();
+      writeUnrelated();
+
+      expect(
+        await expectRefused('update', 'amendment'),
+        contains('force.obsoleted-by'),
+      );
+    });
+
+    for (final verb in ['obsolete', 'vacate']) {
+      test('$verb refuses an updated-by name that no edge explains', () async {
+        writeTarget(updatedBy: const ['unrelated']);
+        writeAmendment();
+        writeUnrelated();
+        if (verb == 'obsolete') writeReplacement();
+
+        expect(
+          await expectRefused(
+            verb,
+            verb == 'obsolete' ? 'replacement' : 'amendment',
+          ),
+          'error: candidate register is not clean: '
+          'docs/decisions/2026-01-01-old-rule.md [force.updated-by]: '
+          '"unrelated"\n',
+        );
+      });
+    }
+  });
+
   group('clause map', () {
     late Directory alpha;
     late Directory bravo;
@@ -2021,6 +2226,22 @@ void main() {
       writeRestated(incomplete, obsoletes: const []);
       expect(await run('vacate', 'old-rule', 'restated'), 0, reason: '$error');
       expect(read(target).status, 'deprecated');
+    });
+
+    test('a pending amendment is checked as one the cache names', () async {
+      final target = writeTarget(updatedBy: const []);
+      writeAmendment();
+      writeRestated(mapOf(complete.sublist(0, 2)), obsoletes: ['old-rule']);
+
+      await expectRefused([
+        'missing clause "1" of alpha#amendment',
+        'missing clause "2" of alpha#amendment',
+      ]);
+
+      writeRestated(mapOf(complete), obsoletes: ['old-rule']);
+      await expectRetired('old-rule');
+      expect(read(target).status, 'superseded by restated');
+      expect(read(target).cachedUpdatedBy, ['amendment']);
     });
 
     test('a clause of an amendment may stay', () async {

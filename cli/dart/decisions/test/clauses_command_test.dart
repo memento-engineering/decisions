@@ -100,6 +100,26 @@ void main() {
     );
   });
 
+  test('lists an amendment that updated-by does not name yet', () async {
+    writeRegisters();
+    _writeEntry(
+      alpha,
+      day: 1,
+      slug: 'old-rule',
+      updatedBy: [],
+      outcome: '**D1 — one.** Text.\n\n**D2 — two.** Text.',
+    );
+
+    expect(await clauses(['old-rule']), 0, reason: '$error');
+
+    expect(
+      output.toString().trimRight().split('\n').skip(2),
+      unorderedEquals([
+        for (final (source, clause) in expected) '| $source | $clause |  |  |',
+      ]),
+    );
+  });
+
   test('--json gives the same rows and validates against its schema', () async {
     writeRegisters();
 
