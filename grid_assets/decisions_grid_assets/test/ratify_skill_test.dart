@@ -619,7 +619,11 @@ void main() {
           'be read',
       r'decisions clauses <slug> --register "$docket_register" --json',
       'The distinct `source` values of its `rows`, less its `target`, are the '
-          'amendments in force',
+          'amendments in force, those whose force request is still pending '
+          'included.',
+      'Count only those that `updated-by` in the entry\'s front matter names, '
+          'where an amendment of this register stands without its `<repo>#`: '
+          'they give the count and the amending slugs.',
       'Only then count by hand',
       'An authored edge that `updated-by` does not name yet is a pending force '
           'request, which is signal 2, and is not counted',
@@ -641,6 +645,69 @@ void main() {
     ]) {
       expect(present, contains(clause));
     }
+  });
+
+  test('a pending amendment is in the group of a consolidation and not in its '
+      'count', () {
+    final docket = _Docket();
+    addTearDown(docket.dispose);
+    final group = _ConsolidationGroup(docket);
+    docket.entry('amend-six', day: 9, updates: const ['rule']);
+
+    final candidates = const DecisionDocketService()
+        .read(registerPath: docket.register.path, repoRoot: docket.root.path)
+        .candidates;
+    final candidate =
+        (candidates! as DecisionDocketMeasured<List<DecisionDocketCandidate>>)
+            .value
+            .singleWhere((row) => row.entry == 'rule');
+    expect(candidate.count, 5);
+    expect(candidate.amendments, isNot(contains('sandbox_repo#amend-six')));
+    final clauses = const DecisionClauseService().list(
+      registerPath: docket.register.path,
+      target: 'rule',
+    );
+    expect(
+      clauses.rows.map((row) => row.source),
+      contains('sandbox_repo#amend-six'),
+    );
+
+    docket.update('rule', by: 'amend-six');
+    group.restate();
+    expect(
+      () => docket.obsolete('rule', by: 'rule-restated'),
+      throwsA(_refusalNaming('sandbox_repo#amend-six')),
+    );
+
+    _expectInOrder([
+      '**The group** is the original and every amendment in force that '
+          '`decisions clauses` lists for it.',
+      'A pending amendment is not counted, but it is in force and in the '
+          'group: it takes a fate, and its clauses go into the clause map, '
+          'like any other.',
+    ], within: _folded(_between(_consolidationHeading, _presentHeading)));
+    _expectInOrder([
+      'leave it to the next docket.',
+      'A pending amendment that the draft covers needs its own ruling first.',
+      'An accepted `decisions update` row that settles it leaves the group as '
+          'drafted, so the consolidation goes on.',
+      'When it has no accepted row, defer the consolidation in the same way, '
+          'because `decisions obsolete` on the original would settle the '
+          'amendment without a ruling. Otherwise:',
+    ], within: _folded(_between(_orderHeading, _recordHeading)));
+  });
+
+  test('adds no row for an amendment the obsolete command settles', () {
+    expect(
+      _folded(_between(_worksheetHeading, _consolidationHeading)),
+      contains(
+        'Signal 2 can count more requests than `forceRequests` has rows. '
+        'While a binding replacement of an entry is pending, the verb lists '
+        'its `obsolete` command and no `update` command for it, because that '
+        "`obsolete` settles the entry's pending amendments too. Add no row "
+        'for them.',
+      ),
+    );
   });
 
   test('says which amendments a consolidation retires and which stay', () {
