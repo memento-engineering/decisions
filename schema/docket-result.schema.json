@@ -11,12 +11,13 @@
     "fires",
     "signals",
     "contradictions",
+    "exemptedSurfaces",
     "forceRequests",
     "candidates",
     "retiredBodies"
   ],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "register": { "type": "string" },
     "lastDocket": {
       "description": "The newest docket entry of the register, or null when it never held a docket.",
@@ -124,6 +125,11 @@
           "message": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "exemptedSurfaces": {
+      "description": "How many unmatched roster-wide surfaces lint reported. They fire nothing and are no row.",
+      "type": "integer",
+      "minimum": 0
     },
     "forceRequests": {
       "oneOf": [

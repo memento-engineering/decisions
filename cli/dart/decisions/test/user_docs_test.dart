@@ -510,6 +510,47 @@ ${forms[index]}''');
     });
   });
 
+  group('the roster-wide exemption of a docket', () {
+    const slug =
+        'an-unmatched-roster-wide-surface-is-no-contradiction-and-fires-no-'
+        'docket';
+    const path = 'docs/decisions/2027-01-01-$slug.md';
+
+    test('the register holds the ruling and its backlink', () {
+      final entries = {
+        for (final entry in readRegister(
+          p.join(_repoRoot, 'docs', 'decisions'),
+        ))
+          entry.slug: entry,
+      };
+
+      final ruling = entries[slug]!;
+      expect(p.basename(ruling.file), p.basename(path));
+      expect(ruling.status, 'accepted');
+      expect(ruling.updates, ['docket-triggers']);
+      expect(entries['docket-triggers']!.status, 'accepted');
+      expect(entries['docket-triggers']!.cachedUpdatedBy, contains(slug));
+    });
+
+    test('SPEC.md states it under The docket', () {
+      final docket = _folded(
+        _section(
+          File(p.join(_repoRoot, 'SPEC.md')).readAsStringSync(),
+          'The docket',
+        ),
+      );
+      for (final clause in [
+        '**An unmatched `roster:` surface is no contradiction.**',
+        'it fires no docket and takes no row',
+        'the docket says how many it left out',
+        'An unmatched surface without the marker is still a contradiction',
+        '[$slug]($path)',
+      ]) {
+        expect(docket, contains(clause));
+      }
+    });
+  });
+
   group('the draft matches', () {
     test('SPEC.md states the rules, the common words and that they never '
         'refuse', () {

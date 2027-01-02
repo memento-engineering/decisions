@@ -303,6 +303,71 @@ void main() {
     });
   });
 
+  group('unmatched roster-wide surfaces', () {
+    void writeRosterWide() => _writeEntry(
+      alpha,
+      date: '2026-01-04',
+      slug: 'roster-wide',
+      surfaces: ['roster:AGENTS.md', 'roster:CLAUDE.md'],
+    );
+
+    test('are no contradiction and fire no docket', () {
+      writeRosterWide();
+      final lint = const DecisionLintService().lint(
+        registerPath: alpha,
+        repoRoot: root(),
+      );
+      expect(lint.diagnostics, hasLength(2));
+      expect(DecisionLintGate(lint).result.isClean, isTrue);
+
+      final result = read();
+      expect(result.contradictions, isEmpty);
+      expect(valueOf(result, 1), 0);
+      expect(result.signals[0].fired, isFalse);
+      expect(result.fires, isFalse);
+      expect(result.candidates, isNull);
+    });
+
+    test('are counted in the text and in the JSON', () {
+      writeRosterWide();
+
+      final result = read();
+      expect(result.exemptedSurfaces, 2);
+      expect(result.toJson()['exemptedSurfaces'], 2);
+      expect(
+        result.toText(),
+        contains(
+          '\ncontradictions: 0\n'
+          'roster-wide surfaces exempted (no row): 2\n'
+          'pending force requests: 0\n',
+        ),
+      );
+    });
+
+    test('do not hide an unmatched surface without the marker', () {
+      writeRosterWide();
+      writeUnmatched();
+
+      final result = read();
+      expect(valueOf(result, 1), 1);
+      expect(result.fires, isTrue);
+      expect(
+        result.contradictions.single.message,
+        'surface "gone/**" matched no filesystem entry',
+      );
+      expect(result.exemptedSurfaces, 2);
+    });
+
+    test('take no line in the text and are zero in the JSON when there are '
+        'none', () {
+      writeUnmatched();
+
+      final result = read();
+      expect(result.toJson()['exemptedSurfaces'], 0);
+      expect(result.toText(), isNot(contains('exempted')));
+    });
+  });
+
   test('a retired entry that still has its text fires nothing and is listed '
       'with its command', () {
     _writeEntry(
@@ -866,7 +931,7 @@ void main() {
       final result = read();
       expectValid(result);
       expect(result.toJson(), {
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'register': 'docs/decisions',
         'lastDocket': {'slug': 'docket-2026-02-01', 'date': '2026-02-01'},
         'fires': true,
@@ -905,6 +970,7 @@ void main() {
           },
         ],
         'contradictions': <Object?>[],
+        'exemptedSurfaces': 0,
         'forceRequests': {
           'status': 'listed',
           'rows': [
@@ -944,6 +1010,23 @@ void main() {
       expectValid(result);
       expect(result.fires, isFalse);
       expect(result.toJson()['candidates'], {'status': 'not-due'});
+    });
+
+    test('for a register with an unmatched roster-wide surface', () {
+      _writeEntry(
+        alpha,
+        date: '2026-01-01',
+        slug: 'rule',
+        surfaces: ['roster:AGENTS.md'],
+      );
+
+      final result = read();
+      expectValid(result);
+      expect(result.toJson()['exemptedSurfaces'], 1);
+      final schema = jsonDecode(
+        File('../../../schema/docket-result.schema.json').readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect(schema['required'], contains('exemptedSurfaces'));
     });
 
     test('for a register answered in part', () {

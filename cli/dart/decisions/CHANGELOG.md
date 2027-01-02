@@ -8,7 +8,8 @@ Added:
 
 - `decisions docket` computes the four signals of a docket and its rows for one register, as
   readable text or with `--json`. A signal it could not measure is `unavailable`, and it exits 0
-  whether or not a docket is due.
+  whether or not a docket is due. An unmatched `roster:` surface is no contradiction, as under
+  `lint --gate`, and the docket says how many it left out.
 
 Fixed:
 
