@@ -353,6 +353,12 @@ The trigger thresholds and the per-register scope are decided in
 contradiction and on a pending force request; five citations of one decision or ten new entries
 since the register's last docket; never on the calendar.
 
+**An unmatched `roster:` surface is no contradiction.** No single checkout can resolve it, so it
+fires no docket and takes no row, by the same test as `decisions lint --gate`, and the docket says
+how many it left out. An unmatched surface without the marker is still a contradiction. This is
+decided in
+[an-unmatched-roster-wide-surface-is-no-contradiction-and-fires-no-docket](docs/decisions/2027-01-01-an-unmatched-roster-wide-surface-is-no-contradiction-and-fires-no-docket.md).
+
 **A docket that fires also carries consolidation rows.** It lists each entry in force of its
 register that five or more entries in force amend, and proposes one new entry that restates the
 current rule, with a [clause map](#the-clause-map), and retires what it absorbs. The new entry is an

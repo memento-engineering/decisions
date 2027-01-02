@@ -15,6 +15,7 @@ register:
   obsoleted-by: null
   updated-by:
     - a-docket-proposes-one-entry-to-restate-an-entry-with-five-amendments
+    - an-unmatched-roster-wide-surface-is-no-contradiction-and-fires-no-docket
   bead: dec-iut
   legacy-id: null
 ---
