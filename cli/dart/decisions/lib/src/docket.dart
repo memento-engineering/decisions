@@ -6,6 +6,7 @@ import 'clause_map.dart';
 import 'entry.dart';
 import 'graph.dart';
 import 'lint.dart';
+import 'pending_force_edge.dart';
 import 'record.dart';
 import 'register_union.dart';
 import 'shell_word.dart';
@@ -357,7 +358,7 @@ final class DecisionDocketService {
               '${blockers.map((it) => '${it.ruleId} on ${it.file}').join('; ')}';
     final pending = forceUnchecked == null
         ? _pendingEdges(register)
-        : const <_PendingEdge>[];
+        : const <PendingForceEdge>[];
 
     final entryByFile = {
       for (final entry in register.graph.entries.values)
@@ -471,45 +472,16 @@ final class DecisionDocketService {
   /// The date a `<YYYY-MM-DD>-<slug>.md` file [name] starts with.
   static String _dateOf(String name) => name.substring(0, 10);
 
-  /// Every authored edge whose target's cache does not name its author, by
-  /// target file, then kind, then author.
-  List<_PendingEdge> _pendingEdges(DecisionRegisterSnapshot register) => [
+  /// Every pending edge, by target file, then kind, then author.
+  List<PendingForceEdge> _pendingEdges(DecisionRegisterSnapshot register) => [
     for (final target in _byFile(register))
-      for (final kind in const [
-        DecisionEdgeKind.obsoletes,
-        DecisionEdgeKind.updates,
-      ])
-        for (final author in _authorsOf(register, target, kind))
-          if (!_isCached(target, kind, author))
-            _PendingEdge(target: target, author: author, kind: kind),
+      ...pendingForceEdgesOf(
+        roster: _roster,
+        originRegister: register.originRegister,
+        graph: register.graph,
+        target: target,
+      ),
   ];
-
-  Set<String> _authorsOf(
-    DecisionRegisterSnapshot register,
-    DecisionEntry target,
-    DecisionEdgeKind kind,
-  ) => expectedForceCache(
-    roster: _roster,
-    originRegister: register.originRegister,
-    target: target,
-    localSources: switch (kind) {
-      DecisionEdgeKind.obsoletes => register.graph.obsoletedBy(target.slug),
-      DecisionEdgeKind.updates => register.graph.updatedBy(target.slug),
-    },
-    cached: const [],
-    kind: kind,
-  ).toSet();
-
-  static bool _isCached(
-    DecisionEntry target,
-    DecisionEdgeKind kind,
-    String author,
-  ) => switch (kind) {
-    DecisionEdgeKind.obsoletes =>
-      target.cachedObsoletedBy == author &&
-          target.status == '$supersededStatusPrefix$author',
-    DecisionEdgeKind.updates => target.cachedUpdatedBy.contains(author),
-  };
 
   List<DecisionDocketCandidate> _candidates(DecisionRegisterSnapshot register) {
     final candidates = <DecisionDocketCandidate>[];
@@ -538,27 +510,4 @@ final class DecisionDocketService {
   static List<DecisionEntry> _byFile(DecisionRegisterSnapshot register) =>
       register.graph.entries.values.toList()
         ..sort((left, right) => left.file.compareTo(right.file));
-}
-
-final class _PendingEdge {
-  const _PendingEdge({
-    required this.target,
-    required this.author,
-    required this.kind,
-  });
-
-  final DecisionEntry target;
-  final String author;
-  final DecisionEdgeKind kind;
-
-  /// Whether the lint finding [ruleId] on the file named [file] reports a cache
-  /// field that the force command of this edge rewrites.
-  bool explains(String ruleId, String file) =>
-      p.basename(target.file) == file &&
-      switch (kind) {
-        DecisionEdgeKind.obsoletes =>
-          ruleId == DecisionLintRules.forceObsoletedBy ||
-              ruleId == DecisionLintRules.forceStatus,
-        DecisionEdgeKind.updates => ruleId == DecisionLintRules.forceUpdatedBy,
-      };
 }
